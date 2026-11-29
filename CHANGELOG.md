@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.15.4] - 2026-11-29
+
+### Changed
+- Campfire ambient audio now scales its radius and volume by fire tier (embers, campfire, bonfire) and respects walls.
+
+### Fixed
+- Campfire ambient sound now follows the campfire token across Foundry V14 levels and elevations, and stays audible to the GM on the viewed floor even with no token selected.
+- Prevented errors when removing campfire sound emitters back-to-back, and fixed ambient loops bound to multi-variant sound lists.
+
 ## [2.15.3] - 2026-11-16
 
 ### Fixed
