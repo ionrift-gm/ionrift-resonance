@@ -427,7 +427,8 @@ export class SoundHandler {
 
     // --- Ambient Loop API (for cross-module integration) ---
     playAmbient(key, options = {}) {
-        const resolved = this.resolver.resolveKey(key);
+        const rawResolved = this.resolver.resolveKey(key);
+        const resolved = pickSoundEntry(rawResolved);
         if (!resolved) {
             Logger.log(`SoundHandler.playAmbient | No binding for "${key}", silent.`);
             return;

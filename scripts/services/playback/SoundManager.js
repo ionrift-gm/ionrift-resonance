@@ -125,13 +125,13 @@ export class SoundManager {
     async playAmbient(key, soundData, options = {}) {
         if (!this.localProvider) return;
 
-        let soundId = soundData;
-        if (typeof soundData === "object" && soundData !== null) {
-            soundId = soundData.id ?? soundData;
+        const picked = pickSoundEntry(soundData);
+        let soundId = picked;
+        if (typeof picked === "object" && picked !== null) {
+            soundId = picked.id ?? picked;
         }
-        if (Array.isArray(soundId)) {
-            const pick = soundId[Math.floor(Math.random() * soundId.length)];
-            soundId = (typeof pick === "object") ? pick.id : pick;
+        if (typeof soundId === "string" && soundId.includes(",")) {
+            soundId = pickSoundEntry(soundId);
         }
 
         Logger.log(`SoundManager | playAmbient: ${key} as ${soundId}`);

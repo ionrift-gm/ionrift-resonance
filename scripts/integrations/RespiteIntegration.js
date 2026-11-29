@@ -15,6 +15,7 @@ export class RespiteIntegration {
         this._activeEmitterId = null;
         this._loopDelayTimer = null;
         this._lastFireLitAt = 0;
+        this._removingEmittersPromise = null;
     }
 
     static get isInstalled() {
@@ -307,14 +308,32 @@ export class RespiteIntegration {
      * Remove any campfire emitters from the active scene.
      */
     async _removeCampfireEmitters() {
-        const scene = canvas?.scene;
-        if (!scene) return;
-
-        const existing = scene.sounds.filter(s => s.flags?.["ionrift-resonance"]?.isCampfireEmitter === true);
-        if (existing.length > 0) {
-            await scene.deleteEmbeddedDocuments("AmbientSound", existing.map(s => s.id));
-            Logger.log(`RespiteIntegration | Removed ${existing.length} campfire emitter(s) from scene.`);
+        if (this._removingEmittersPromise) {
+            return this._removingEmittersPromise;
         }
-        this._activeEmitterId = null;
+
+        const run = async () => {
+            const scene = canvas?.scene;
+            if (!scene) return;
+
+            const existing = scene.sounds.filter(s => s.flags?.["ionrift-resonance"]?.isCampfireEmitter === true);
+            const idsToDelete = existing
+                .map(s => s.id)
+                .filter(id => Boolean(id) && (typeof scene.sounds?.has !== "function" || scene.sounds.has(id)));
+            if (idsToDelete.length > 0) {
+                try {
+                    await scene.deleteEmbeddedDocuments("AmbientSound", idsToDelete);
+                    Logger.log(`RespiteIntegration | Removed ${idsToDelete.length} campfire emitter(s) from scene.`);
+                } catch (err) {
+                    Logger.warn("RespiteIntegration | Failed to delete campfire emitter(s):", err);
+                }
+            }
+            this._activeEmitterId = null;
+        };
+
+        this._removingEmittersPromise = run().finally(() => {
+            this._removingEmittersPromise = null;
+        });
+        return this._removingEmittersPromise;
     }
 }
