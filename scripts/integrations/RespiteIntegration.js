@@ -6,6 +6,11 @@ export class RespiteIntegration {
     static MIN_VERSION = "3.6.2";
     /** Let the ignition sting land before the crackle loop starts. */
     static FIRE_LIT_LEAD_MS = 1200;
+    static FIRE_AUDIO_BY_LEVEL = Object.freeze({
+        embers:   { radius: 16, volume: 0.65 },
+        campfire: { radius: 24, volume: 0.85 },
+        bonfire:  { radius: 32, volume: 1.0 }
+    });
 
     /**
      * @param {import("../services/playback/SoundHandler.js").SoundHandler} handler
@@ -15,6 +20,7 @@ export class RespiteIntegration {
         this._activeEmitterId = null;
         this._loopDelayTimer = null;
         this._lastFireLitAt = 0;
+        this._lastFireLevel = null;
         this._removingEmittersPromise = null;
     }
 
@@ -67,10 +73,15 @@ export class RespiteIntegration {
             }
         });
 
-        // 2. Track token movement or deletion to keep spatial emitter synced
+        // 2. Track token movement, floor changes, or deletion to keep spatial emitter synced
         Hooks.on("updateToken", async (tokenDoc, change) => {
             if (!game.user.isGM || !canvas?.scene) return;
-            if (change.x === undefined && change.y === undefined) return;
+            if (
+                change.x === undefined
+                && change.y === undefined
+                && change.elevation === undefined
+                && change.level === undefined
+            ) return;
             if (!this._isCampfireToken(tokenDoc)) return;
 
             await this._syncCampfireEmitter(tokenDoc);
@@ -116,6 +127,14 @@ export class RespiteIntegration {
                 await this._removeCampfireEmitters();
             }
             this.handler.stopAmbient(SOUND_EVENTS.RESPITE_CAMPFIRE, { fadeOutMs: 1500 });
+        });
+
+        // 6. Ensure GM hears active campfire emitters on the viewed floor even with no token selected
+        if (canvas?.ready) {
+            this._patchSoundsLayerListenerFallback();
+        }
+        Hooks.on("canvasReady", () => {
+            this._patchSoundsLayerListenerFallback();
         });
     }
 
@@ -172,14 +191,20 @@ export class RespiteIntegration {
 
     /**
      * Spatial crackle on the campfire token, or a HUD loop when there is no token.
-     * @param {{ token?: TokenDocument|null, inHud?: boolean }} data
+     * @param {{ token?: TokenDocument|null, inHud?: boolean, fireLevel?: string|null }} data
      */
     async _startCampfireLoop(data) {
-        const { token, inHud } = data;
+        const { token, inHud, fireLevel } = data;
+        if (["embers", "campfire", "bonfire"].includes(fireLevel)) {
+            this._lastFireLevel = fireLevel;
+        }
         const sceneToken = token ?? (canvas?.scene ? this._findCampfireTokenOnScene() : null);
         if (sceneToken && canvas?.scene) {
+            if (!inHud) {
+                this.handler.stopAmbient(SOUND_EVENTS.RESPITE_CAMPFIRE, { fadeOutMs: 1000 });
+            }
             if (game.user.isGM) {
-                await this._syncCampfireEmitter(sceneToken);
+                await this._syncCampfireEmitter(sceneToken, fireLevel ?? this._lastFireLevel);
             }
         }
 
@@ -230,10 +255,35 @@ export class RespiteIntegration {
     }
 
     /**
+     * Resolve V14 scene level and elevation for a campfire AmbientSound emitter.
+     * @param {TokenDocument} tokenDoc
+     * @returns {{ elevation: number, levels?: string[] }}
+     */
+    _resolveEmitterFloor(tokenDoc) {
+        const levelId = tokenDoc?.level ?? tokenDoc?._source?.level ?? canvas?.level?.id ?? null;
+        const rawElev = tokenDoc?.elevation
+            ?? tokenDoc?._source?.elevation
+            ?? canvas?.level?.elevation?.bottom
+            ?? canvas?.level?.elevation;
+        const elevation = (typeof rawElev === "number" && Number.isFinite(rawElev)) ? rawElev : 0;
+        const patch = { elevation };
+        if (typeof levelId === "string" && levelId.length > 0) {
+            patch.levels = [levelId];
+        }
+        return patch;
+    }
+
+    _refreshCanvasSounds() {
+        canvas?.perception?.update?.({ refreshSounds: true });
+        canvas?.sounds?.refresh?.();
+    }
+
+    /**
      * Synchronize or create the spatial AmbientSound emitter on the canvas.
      * @param {TokenDocument} tokenDoc
+     * @param {string|null} [fireLevel]
      */
-    async _syncCampfireEmitter(tokenDoc) {
+    async _syncCampfireEmitter(tokenDoc, fireLevel = null) {
         const scene = canvas?.scene;
         if (!scene || !tokenDoc) return;
 
@@ -263,6 +313,11 @@ export class RespiteIntegration {
         const height = tokenDoc.height ?? 1;
         const centerX = Math.round(tokenDoc.x + (width * gs) / 2);
         const centerY = Math.round(tokenDoc.y + (height * gs) / 2);
+        const floorPatch = this._resolveEmitterFloor(tokenDoc);
+        const tierKey = ["embers", "campfire", "bonfire"].includes(fireLevel)
+            ? fireLevel
+            : (this._lastFireLevel ?? "campfire");
+        const tierAudio = RespiteIntegration.FIRE_AUDIO_BY_LEVEL[tierKey] ?? RespiteIntegration.FIRE_AUDIO_BY_LEVEL.campfire;
 
         const existingEmitters = scene.sounds.filter(s => s.flags?.["ionrift-resonance"]?.isCampfireEmitter === true);
 
@@ -272,23 +327,26 @@ export class RespiteIntegration {
                 await emitter.update({
                     path: needsPathFix ? resolved : emitter.path,
                     x: centerX,
-                    y: centerY
+                    y: centerY,
+                    radius: tierAudio.radius,
+                    volume: tierAudio.volume,
+                    ...floorPatch
                 });
             }
             this._activeEmitterId = existingEmitters[0].id;
-            Logger.log(`RespiteIntegration | Updated campfire emitter at (${centerX}, ${centerY})`);
+            this._refreshCanvasSounds();
+            Logger.log(`RespiteIntegration | Updated campfire emitter (${tierKey}) at (${centerX}, ${centerY})`, floorPatch);
         } else {
-            const distanceUnit = scene.grid?.units || "ft";
-            const radiusInUnits = 15; // 15 ft radius
-
             const created = await scene.createEmbeddedDocuments("AmbientSound", [{
                 path: resolved,
                 x: centerX,
                 y: centerY,
-                radius: radiusInUnits,
+                radius: tierAudio.radius,
                 easing: true,
+                walls: true,
                 repeat: true,
-                volume: 0.8,
+                volume: tierAudio.volume,
+                ...floorPatch,
                 flags: {
                     "ionrift-resonance": {
                         isCampfireEmitter: true,
@@ -299,7 +357,8 @@ export class RespiteIntegration {
 
             if (created && created[0]) {
                 this._activeEmitterId = created[0].id;
-                Logger.log(`RespiteIntegration | Created campfire emitter ${created[0].id} at (${centerX}, ${centerY})`);
+                this._refreshCanvasSounds();
+                Logger.log(`RespiteIntegration | Created campfire emitter ${created[0].id} (${tierKey}) at (${centerX}, ${centerY})`, floorPatch);
             }
         }
     }
@@ -323,6 +382,7 @@ export class RespiteIntegration {
             if (idsToDelete.length > 0) {
                 try {
                     await scene.deleteEmbeddedDocuments("AmbientSound", idsToDelete);
+                    this._refreshCanvasSounds();
                     Logger.log(`RespiteIntegration | Removed ${idsToDelete.length} campfire emitter(s) from scene.`);
                 } catch (err) {
                     Logger.warn("RespiteIntegration | Failed to delete campfire emitter(s):", err);
@@ -335,5 +395,54 @@ export class RespiteIntegration {
             this._removingEmittersPromise = null;
         });
         return this._removingEmittersPromise;
+    }
+
+    /**
+     * Ensure the GM hears active campfire emitters on the viewed floor even when no token is selected.
+     * When a token is selected (or for player clients), Foundry's native listener positions are used untouched.
+     */
+    _patchSoundsLayerListenerFallback() {
+        const layer = canvas?.sounds;
+        if (!layer || typeof layer.getListenerPositions !== "function") return;
+        const proto = Object.getPrototypeOf(layer);
+        if (!proto || proto === Object.prototype || Object.hasOwn(proto, "_ionriftCampfireListenersPatched")) return;
+
+        const origGetListenerPositions = proto.getListenerPositions;
+        proto.getListenerPositions = function (...args) {
+            const positions = origGetListenerPositions.apply(this, args);
+            if (Array.isArray(positions) && positions.length > 0) return positions;
+            if (!game.user?.isGM || !canvas?.scene) return positions;
+
+            const activeLevelId = canvas.level?.id ?? null;
+            const fallbackPositions = [];
+            for (const s of (canvas.scene.sounds ?? [])) {
+                const flags = s.flags?.["ionrift-resonance"];
+                if (!flags?.isCampfireEmitter || s.hidden) continue;
+
+                const levelIds = s.levels instanceof Set
+                    ? [...s.levels]
+                    : (Array.isArray(s.levels) ? s.levels : []);
+                if (activeLevelId && levelIds.length > 0 && !levelIds.includes(activeLevelId)) {
+                    continue;
+                }
+
+                const tokenDoc = flags.campfireTokenId ? canvas.scene.tokens?.get(flags.campfireTokenId) : null;
+                if (tokenDoc && !tokenDoc.hidden && typeof tokenDoc.getListenerPosition === "function") {
+                    const pos = tokenDoc.getListenerPosition();
+                    if (pos) {
+                        fallbackPositions.push(pos);
+                        continue;
+                    }
+                }
+                fallbackPositions.push({
+                    x: s.x,
+                    y: s.y,
+                    elevation: s.elevation ?? 0,
+                    ...(activeLevelId ? { level: activeLevelId } : {})
+                });
+            }
+            return fallbackPositions;
+        };
+        proto._ionriftCampfireListenersPatched = true;
     }
 }
