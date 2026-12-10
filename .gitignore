@@ -21,19 +21,21 @@ build/
 *.sublime-workspace
 
 # Foundry/Ionrift specifics
+# Foundry writes <id>.lock when a package is locked locally; shipping it locks every install.
+/*.lock
 ionrift_debug/
 audit_*.json
 audit_*.txt
 debug_*.js
 debug_*.log
 
-# Externalized content — distributed as ionrift-soundpack-core via Patreon
+# Externalized content, distributed as ionrift-soundpack-core via Patreon
 sounds/pack/
 
 # Module-root tools live in private ionrift-testharness (principles §14)
 /tools/
 
-# Test suites (IP-sensitive — see DEV_PROTOCOLS.md §31)
+# Test suites (IP-sensitive; see DEV_PROTOCOLS.md §31)
 scripts/tests/
 !scripts/tests/ForgeTestRunner.js
 tests/
@@ -47,7 +49,7 @@ docs/*.md
 *_PLAN.md
 *_SPEC.md
 
-# Agent handoff specs (ephemeral — see DEV_PROTOCOLS.md §30)
+# Agent handoff specs (ephemeral; see DEV_PROTOCOLS.md §30)
 .cursor/
 CURSOR_TASK_*
 CURSOR_SPEC_*
