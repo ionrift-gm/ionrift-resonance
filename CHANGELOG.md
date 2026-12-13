@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.16.0] - 2026-12-13
+
+### Added
+- Waterbody Soundscapes calibration group with ten spatial water loops synced to Ionrift Waterline emitters.
+
+### Changed
+- Calibration integration tabs now hide optional and unreleased companion modules unless they are installed.
+
 ## [2.15.4] - 2026-11-29
 
 ### Changed
