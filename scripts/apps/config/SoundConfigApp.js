@@ -265,50 +265,43 @@ export class SoundConfigApp extends FormApplication {
                 ]
             }
         ];
-        const cursewrightRoots = cursewrightTaxonomy.map(node => processHierarchy(node));
-
         const {
             sharedMonsterTaxonomy,
-            quizNightTaxonomy,
-            respiteTaxonomy,
-            voiceTaxonomy,
-            tripwireTaxonomy,
-            luminanceTaxonomy,
-            waterlineTaxonomy,
-            qolTaxonomy,
-            puzzlesTaxonomy,
-            directorTaxonomy,
-            isPuzzlesIncubationEnabled,
-            isDirectorIncubationEnabled,
-            integrations
+            taxonomiesById,
+            integrations,
+            visibleEntries
         } = buildIntegrationTaxonomies();
+
+        const allTaxonomiesById = {
+            ...taxonomiesById,
+            cursewright: cursewrightTaxonomy
+        };
 
         const sharedMonsterRoots = FEATURE_SHARED_MONSTER_VOICES
             ? sharedMonsterTaxonomy.map(node => processHierarchy(node))
             : [];
-        const quizNightRoots = quizNightTaxonomy.map(node => processHierarchy(node));
-        const respiteRoots = respiteTaxonomy.map(node => processHierarchy(node));
-        const voiceRoots = voiceTaxonomy.map(node => processHierarchy(node));
-        const tripwireRoots = tripwireTaxonomy.map(node => processHierarchy(node));
-        const luminanceRoots = luminanceTaxonomy.map(node => processHierarchy(node));
-        const waterlineRoots = waterlineTaxonomy.map(node => processHierarchy(node));
-        const qolRoots = qolTaxonomy.map(node => processHierarchy(node));
-        const puzzlesRoots = isPuzzlesIncubationEnabled
-            ? puzzlesTaxonomy.map(node => processHierarchy(node))
-            : [];
-        const directorRoots = isDirectorIncubationEnabled
-            ? directorTaxonomy.map(node => processHierarchy(node))
-            : [];
+
+        const rootsById = {};
+        for (const entry of visibleEntries) {
+            const tax = allTaxonomiesById[entry.id] || [];
+            rootsById[entry.id] = tax.map(node => processHierarchy(node));
+        }
+
+        const integrationTabs = visibleEntries.map(entry => ({
+            ...entry,
+            paramounts: rootsById[entry.id] || []
+        }));
 
         return {
             hasSyrinscape: getSyrinscapeProvider().isConfigured(),
             features: {
                 sharedMonsterVoices: FEATURE_SHARED_MONSTER_VOICES,
                 spellVocalLayer: isFeatureFlagEnabled("SPELL_VOCAL_LAYER"),
-                puzzlesIncubation: isPuzzlesIncubationEnabled,
-                directorIncubation: isDirectorIncubationEnabled
+                puzzlesIncubation: Boolean(integrations.puzzles?.visible),
+                directorIncubation: Boolean(integrations.director?.visible)
             },
             integrations,
+            integrationTabs,
             tiers: {
                 tier1: {
                     label: game.i18n.localize("ionrift-resonance.config.tabEssentials"),
@@ -333,52 +326,52 @@ export class SoundConfigApp extends FormApplication {
                 quizNight: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabQuizNight"),
                     active: false,
-                    paramounts: quizNightRoots
+                    paramounts: rootsById.quizNight || []
                 },
                 respite: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabRespite"),
                     active: false,
-                    paramounts: respiteRoots
+                    paramounts: rootsById.respite || []
                 },
                 cursewright: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabCursewright"),
                     active: false,
-                    paramounts: cursewrightRoots
+                    paramounts: rootsById.cursewright || []
                 },
                 voice: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabVoice"),
                     active: false,
-                    paramounts: voiceRoots
+                    paramounts: rootsById.voice || []
                 },
                 tripwire: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabTripwire"),
                     active: false,
-                    paramounts: tripwireRoots
+                    paramounts: rootsById.tripwire || []
                 },
                 luminance: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabLuminance"),
                     active: false,
-                    paramounts: luminanceRoots
+                    paramounts: rootsById.luminance || []
                 },
                 waterline: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabWaterline"),
                     active: false,
-                    paramounts: waterlineRoots
+                    paramounts: rootsById.waterline || []
                 },
                 qol: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabQol"),
                     active: false,
-                    paramounts: qolRoots
+                    paramounts: rootsById.qol || []
                 },
                 puzzles: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabPuzzles"),
                     active: false,
-                    paramounts: puzzlesRoots
+                    paramounts: rootsById.puzzles || []
                 },
                 director: {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabDirector"),
                     active: false,
-                    paramounts: directorRoots
+                    paramounts: rootsById.director || []
                 },
                 auditor: {
                     label: game.i18n.localize("ionrift-resonance.config.tabSoundAuditor"),

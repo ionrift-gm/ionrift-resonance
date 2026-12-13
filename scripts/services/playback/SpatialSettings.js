@@ -1,4 +1,5 @@
 import { getSpatialCategory, getSpatialClass } from "../../data/soundEvents/spatial.js";
+import { isPublicPreviewMode } from "../../integrations/integrationRegistry.js";
 import { isLocalFileSource } from "./PlaybackSource.js";
 import { decideSpatialPlayback } from "./SpatialPolicy.js";
 import { originIsPlace } from "./SoundOrigin.js";
@@ -23,7 +24,13 @@ export const DEFAULT_POSITIONAL_CATEGORIES = {
     campfire: true
 };
 
+export function voiceModuleInstalled() {
+    if (isPublicPreviewMode()) return false;
+    return Boolean(globalThis.game?.modules?.has?.("ionrift-voice"));
+}
+
 export function voiceModuleActive() {
+    if (isPublicPreviewMode()) return false;
     return globalThis.game?.modules?.get?.("ionrift-voice")?.active === true;
 }
 
@@ -54,10 +61,12 @@ export function gatherSpatialDecision({ key, origin = null, privatePath = false,
 export function positionalPanelData() {
     const stored = safeSetting("positionalCategories", {}) || {};
     const categories = { ...DEFAULT_POSITIONAL_CATEGORIES, ...stored };
+    const voiceInstalled = voiceModuleInstalled();
     const voiceActive = voiceModuleActive();
     const mode = safeSetting("hearPositionalSfx", "normal");
     return {
         master: safeSetting("positionalSfx", false) === true,
+        voiceInstalled,
         voiceActive,
         hint: game.i18n.localize("ionrift-resonance.spatial.hint"),
         hearMode: !voiceActive ? "normal" : (mode === "follow" ? "follow" : "normal"),

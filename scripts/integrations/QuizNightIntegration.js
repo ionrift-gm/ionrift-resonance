@@ -12,15 +12,15 @@ export class QuizNightIntegration {
     }
 
     static get isInstalled() {
-        return game.modules.has("ionrift-quiz-night");
+        return Boolean(globalThis.game?.modules?.has?.("ionrift-quiz-night"));
     }
 
     static get isActive() {
-        return game.modules.get("ionrift-quiz-night")?.active ?? false;
+        return Boolean(globalThis.game?.modules?.get?.("ionrift-quiz-night")?.active);
     }
 
     static get version() {
-        return game.modules.get("ionrift-quiz-night")?.version ?? null;
+        return globalThis.game?.modules?.get?.("ionrift-quiz-night")?.version ?? null;
     }
 
     static get isCompatible() {

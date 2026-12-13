@@ -7,16 +7,7 @@ import { SoundResolver } from "./SoundResolver.js";
 import { SoundOrchestrator } from "./SoundOrchestrator.js";
 import { SoundPackLoader } from "../packs/SoundPackLoader.js";
 import { ResonanceSocket } from "./ResonanceSocket.js";
-import { QuizNightIntegration } from "../../integrations/QuizNightIntegration.js";
-import { RespiteIntegration } from "../../integrations/RespiteIntegration.js";
-import { CursewrightIntegration } from "../../integrations/CursewrightIntegration.js";
-import { VoiceIntegration } from "../../integrations/VoiceIntegration.js";
-import { TripwireIntegration } from "../../integrations/TripwireIntegration.js";
-import { LuminanceIntegration } from "../../integrations/LuminanceIntegration.js";
-import { WaterlineIntegration } from "../../integrations/WaterlineIntegration.js";
-import { PuzzlesIntegration } from "../../integrations/PuzzlesIntegration.js";
-import { QolIntegration } from "../../integrations/QolIntegration.js";
-import { DirectorIntegration } from "../../integrations/DirectorIntegration.js";
+import { INTEGRATION_REGISTRY } from "../../integrations/integrationRegistry.js";
 import { isLocalFileSource, pickSoundEntry, sourceId } from "./PlaybackSource.js";
 import { gatherSpatialDecision } from "./SpatialSettings.js";
 import { buildSpatialMessage, playSpatialClip } from "./SpatialPlayback.js";
@@ -554,35 +545,11 @@ export class SoundHandler {
             this.system.registerHooks();
         }
 
-        this.quizNightIntegration = new QuizNightIntegration(this);
-        this.quizNightIntegration.registerHooks();
-
-        this.respiteIntegration = new RespiteIntegration(this);
-        this.respiteIntegration.registerHooks();
-
-        this.cursewrightIntegration = new CursewrightIntegration(this);
-        this.cursewrightIntegration.registerHooks();
-
-        this.voiceIntegration = new VoiceIntegration(this);
-        this.voiceIntegration.registerHooks();
-
-        this.tripwireIntegration = new TripwireIntegration(this);
-        this.tripwireIntegration.registerHooks();
-
-        this.luminanceIntegration = new LuminanceIntegration(this);
-        this.luminanceIntegration.registerHooks();
-
-        this.waterlineIntegration = new WaterlineIntegration(this);
-        this.waterlineIntegration.registerHooks();
-
-        this.puzzlesIntegration = new PuzzlesIntegration(this);
-        this.puzzlesIntegration.registerHooks();
-
-        this.qolIntegration = new QolIntegration(this);
-        this.qolIntegration.registerHooks();
-
-        this.directorIntegration = new DirectorIntegration(this);
-        this.directorIntegration.registerHooks();
+        for (const entry of INTEGRATION_REGISTRY) {
+            const instance = new entry.IntegrationClass(this);
+            this[entry.handlerProp] = instance;
+            instance.registerHooks();
+        }
 
         // combatTurn/Round only fire on the initiating client; updateCombat ensures GM broadcasts when a player ends their turn.
         Hooks.on("combatTurn", (combat, updateData) => this._onSpotlight(combat, updateData));

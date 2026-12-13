@@ -9,6 +9,7 @@ import {
     startResonanceRuntime
 } from "./composition/createResonanceContext.js";
 import { registerResonanceStatusIndicator } from "./services/config/ResonanceStatusService.js";
+import { voiceModuleInstalled, voiceModuleActive } from "./services/playback/SpatialSettings.js";
 
 Hooks.once("init", async function () {
     Logger.log("Initializing Sound Engine");
@@ -69,12 +70,18 @@ Hooks.once("init", async function () {
         const select = root.querySelector('select[name="ionrift-resonance.hearPositionalSfx"]');
         if (!select) return;
 
-        const isVoiceActive = Boolean(game.modules.get("ionrift-voice")?.active);
-        if (!isVoiceActive) {
+        const formGroup = select.closest(".form-group");
+        if (!voiceModuleInstalled()) {
+            if (formGroup) {
+                formGroup.style.display = "none";
+            }
+            return;
+        }
+
+        if (!voiceModuleActive()) {
             select.disabled = true;
             select.setAttribute("disabled", "disabled");
             select.title = game.i18n.localize("ionrift-resonance.settings.hearPositionalSfx.voiceRequired");
-            const formGroup = select.closest(".form-group");
             if (formGroup) {
                 formGroup.style.opacity = "0.55";
             }

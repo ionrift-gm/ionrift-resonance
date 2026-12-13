@@ -25,15 +25,15 @@ export class RespiteIntegration {
     }
 
     static get isInstalled() {
-        return game.modules.has("ionrift-respite");
+        return Boolean(globalThis.game?.modules?.has?.("ionrift-respite"));
     }
 
     static get isActive() {
-        return game.modules.get("ionrift-respite")?.active ?? false;
+        return Boolean(globalThis.game?.modules?.get?.("ionrift-respite")?.active);
     }
 
     static get version() {
-        return game.modules.get("ionrift-respite")?.version ?? null;
+        return globalThis.game?.modules?.get?.("ionrift-respite")?.version ?? null;
     }
 
     static get isCompatible() {

@@ -1,18 +1,9 @@
 /**
- * SoundConfigTaxonomies — Taxonomy definition builders for SoundConfigApp.
+ * SoundConfigTaxonomies: Taxonomy definition builders for SoundConfigApp.
  */
 
 import { getSoundPackLoader } from "../../composition/accessors.js";
-import { QuizNightIntegration } from "../../integrations/QuizNightIntegration.js";
-import { RespiteIntegration } from "../../integrations/RespiteIntegration.js";
-import { CursewrightIntegration } from "../../integrations/CursewrightIntegration.js";
-import { VoiceIntegration } from "../../integrations/VoiceIntegration.js";
-import { TripwireIntegration } from "../../integrations/TripwireIntegration.js";
-import { LuminanceIntegration } from "../../integrations/LuminanceIntegration.js";
-import { WaterlineIntegration } from "../../integrations/WaterlineIntegration.js";
-import { PuzzlesIntegration } from "../../integrations/PuzzlesIntegration.js";
-import { QolIntegration } from "../../integrations/QolIntegration.js";
-import { DirectorIntegration } from "../../integrations/DirectorIntegration.js";
+import { evaluateIntegrations } from "../../integrations/integrationRegistry.js";
 
 /**
  * Build core (tier1), combat action (tier2), and monster (tier3) taxonomies.
@@ -777,92 +768,7 @@ export function buildIntegrationTaxonomies() {
         }
     ];
 
-    const isQuizNightActive = game.modules.get("ionrift-quiz-night")?.active ?? false;
-    const isRespiteActive = game.modules.get("ionrift-respite")?.active ?? false;
-    const isCursewrightActive = CursewrightIntegration.isActive;
-    const isVoiceActive = game.modules.get("ionrift-voice")?.active ?? false;
-    const isTripwireActive = TripwireIntegration.isActive;
-    const isLuminanceActive = LuminanceIntegration.isActive;
-    const isWaterlineActive = WaterlineIntegration.isActive;
-    const isQolActive = QolIntegration.isActive;
-    const isPuzzlesIncubationEnabled = PuzzlesIntegration.isIncubationEnabled;
-    const isPuzzlesActive = PuzzlesIntegration.isActive;
-    const isDirectorIncubationEnabled = DirectorIntegration.isIncubationEnabled;
-    const isDirectorActive = DirectorIntegration.isActive;
-
-    const integrations = {
-        hasActive: isQuizNightActive || isRespiteActive || isCursewrightActive || isVoiceActive || isTripwireActive || isLuminanceActive || isWaterlineActive || isQolActive || isPuzzlesActive || isDirectorActive,
-        quizNight: {
-            installed: QuizNightIntegration.isInstalled,
-            active: QuizNightIntegration.isActive,
-            compatible: QuizNightIntegration.isCompatible,
-            version: QuizNightIntegration.version,
-            minVersion: QuizNightIntegration.MIN_VERSION
-        },
-        respite: {
-            installed: RespiteIntegration.isInstalled,
-            active: RespiteIntegration.isActive,
-            compatible: RespiteIntegration.isCompatible,
-            version: RespiteIntegration.version,
-            minVersion: RespiteIntegration.MIN_VERSION
-        },
-        cursewright: {
-            installed: CursewrightIntegration.isInstalled,
-            active: CursewrightIntegration.isActive,
-            compatible: CursewrightIntegration.isCompatible,
-            version: CursewrightIntegration.version,
-            minVersion: CursewrightIntegration.MIN_VERSION
-        },
-        voice: {
-            installed: VoiceIntegration.isInstalled,
-            active: VoiceIntegration.isActive,
-            compatible: VoiceIntegration.isCompatible,
-            version: VoiceIntegration.version,
-            minVersion: VoiceIntegration.MIN_VERSION
-        },
-        tripwire: {
-            installed: TripwireIntegration.isInstalled,
-            active: TripwireIntegration.isActive,
-            compatible: TripwireIntegration.isCompatible,
-            version: TripwireIntegration.version,
-            minVersion: TripwireIntegration.MIN_VERSION
-        },
-        luminance: {
-            installed: LuminanceIntegration.isInstalled,
-            active: LuminanceIntegration.isActive,
-            compatible: LuminanceIntegration.isCompatible,
-            version: LuminanceIntegration.version,
-            minVersion: LuminanceIntegration.MIN_VERSION
-        },
-        waterline: {
-            installed: WaterlineIntegration.isInstalled,
-            active: WaterlineIntegration.isActive,
-            compatible: WaterlineIntegration.isCompatible,
-            version: WaterlineIntegration.version,
-            minVersion: WaterlineIntegration.MIN_VERSION
-        },
-        qol: {
-            installed: QolIntegration.isInstalled,
-            active: QolIntegration.isActive,
-            compatible: QolIntegration.isCompatible,
-            version: QolIntegration.version,
-            minVersion: QolIntegration.MIN_VERSION
-        },
-        puzzles: {
-            installed: PuzzlesIntegration.isInstalled,
-            active: PuzzlesIntegration.isActive,
-            compatible: PuzzlesIntegration.isCompatible,
-            version: PuzzlesIntegration.version,
-            minVersion: PuzzlesIntegration.MIN_VERSION
-        },
-        director: {
-            installed: DirectorIntegration.isInstalled,
-            active: DirectorIntegration.isActive,
-            compatible: DirectorIntegration.isCompatible,
-            version: DirectorIntegration.version,
-            minVersion: DirectorIntegration.MIN_VERSION
-        }
-    };
+    const { integrations, visibleEntries } = evaluateIntegrations();
 
     return {
         sharedMonsterTaxonomy,
@@ -875,8 +781,18 @@ export function buildIntegrationTaxonomies() {
         qolTaxonomy,
         puzzlesTaxonomy,
         directorTaxonomy,
-        isPuzzlesIncubationEnabled,
-        isDirectorIncubationEnabled,
-        integrations
+        taxonomiesById: {
+            quizNight: quizNightTaxonomy,
+            respite: respiteTaxonomy,
+            waterline: waterlineTaxonomy,
+            voice: voiceTaxonomy,
+            tripwire: tripwireTaxonomy,
+            luminance: luminanceTaxonomy,
+            qol: qolTaxonomy,
+            puzzles: puzzlesTaxonomy,
+            director: directorTaxonomy
+        },
+        integrations,
+        visibleEntries
     };
 }

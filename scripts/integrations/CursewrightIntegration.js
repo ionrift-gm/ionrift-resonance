@@ -25,15 +25,15 @@ export class CursewrightIntegration {
     }
 
     static get isInstalled() {
-        return game.modules.has(this.MODULE_ID);
+        return Boolean(globalThis.game?.modules?.has?.(this.MODULE_ID));
     }
 
     static get isActive() {
-        return game.modules.get(this.MODULE_ID)?.active ?? false;
+        return Boolean(globalThis.game?.modules?.get?.(this.MODULE_ID)?.active);
     }
 
     static get version() {
-        return game.modules.get(this.MODULE_ID)?.version ?? null;
+        return globalThis.game?.modules?.get?.(this.MODULE_ID)?.version ?? null;
     }
 
     static get isCompatible() {

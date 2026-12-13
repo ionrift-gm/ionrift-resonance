@@ -18,15 +18,15 @@ export class VoiceIntegration {
     }
 
     static get isInstalled() {
-        return game.modules.has("ionrift-voice");
+        return Boolean(globalThis.game?.modules?.has?.("ionrift-voice"));
     }
 
     static get isActive() {
-        return game.modules.get("ionrift-voice")?.active ?? false;
+        return Boolean(globalThis.game?.modules?.get?.("ionrift-voice")?.active);
     }
 
     static get version() {
-        return game.modules.get("ionrift-voice")?.version ?? null;
+        return globalThis.game?.modules?.get?.("ionrift-voice")?.version ?? null;
     }
 
     static get isCompatible() {
