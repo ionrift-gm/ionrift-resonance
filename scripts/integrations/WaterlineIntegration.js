@@ -72,6 +72,8 @@ export class WaterlineIntegration {
         this._preUpdatePositions = new Map();
         /** @type {Map<string, { at: number, key: string }>} tokenId -> last cue metadata */
         this._lastStep = new Map();
+        /** @type {Promise<void>} Serializes scene AmbientSound reconciliation batches */
+        this._emitterSyncQueue = Promise.resolve();
     }
 
     static get isInstalled() {
@@ -106,14 +108,23 @@ export class WaterlineIntegration {
 
         Logger.log("WaterlineIntegration | Registering Waterline movement sound hooks.");
 
+        const wmInit = game?.ionrift?.waterManager ?? globalThis.WaterManager;
+        if (wmInit) wmInit.externalEmitterSyncActive = true;
+
         // 1. Seed token positions on canvasReady (and immediately if canvas is already ready)
         if (canvas?.ready) {
             this._snapshotSceneTokens();
+            if (game.user?.isGM && canvas?.scene) {
+                void this.reconcileSceneEmitters();
+            }
         }
         Hooks.on("canvasReady", () => {
             this._preUpdatePositions.clear();
             this._lastStep.clear();
             this._snapshotSceneTokens();
+            if (game.user?.isGM && canvas?.scene) {
+                void this.reconcileSceneEmitters();
+            }
         });
 
         // 2. Keep token position map synced across token lifecycle
@@ -161,6 +172,354 @@ export class WaterlineIntegration {
         onExplicit("waterEnter", SOUND_EVENTS.WATERLINE_ENTER);
         onExplicit("waterWade", SOUND_EVENTS.WATERLINE_WADE);
         onExplicit("waterExit", SOUND_EVENTS.WATERLINE_EXIT);
+
+        // 5. Spatial Waterbody AmbientSound emitter synchronization
+        Hooks.on(`${WaterlineIntegration.HOOK_PREFIX}.audioPlanChanged`, (payload = {}) => {
+            if (!game.user?.isGM || !canvas?.scene) return;
+            const forceReseed = Boolean(payload?.forceReseed);
+            if (payload?.regionId) {
+                void this.reconcileRegionEmitters(payload.regionId, { forceReseed });
+            } else {
+                void this.reconcileSceneEmitters({ forceReseed });
+            }
+        });
+
+        Hooks.on("deleteRegion", (regionDoc) => {
+            if (!game.user?.isGM || !canvas?.scene || !regionDoc?.id) return;
+            void this.reconcileRegionEmitters(regionDoc.id);
+        });
+
+        Hooks.on("updateSetting", (setting) => {
+            if (!game.user?.isGM || !canvas?.scene) return;
+            const key = setting?.key;
+            if (
+                key === "ionrift-resonance.customSoundBindings"
+                || key === "ionrift-resonance.overlayWorldState"
+                || key === "ionrift-resonance.cachedMergedBindings"
+            ) {
+                void this.reconcileSceneEmitters();
+            }
+        });
+
+        Hooks.on("ionrift.overlayContentChanged", (detail) => {
+            if (detail?.moduleId !== "ionrift-resonance") return;
+            setTimeout(() => {
+                if (game.user?.isGM && canvas?.scene) {
+                    void this.reconcileSceneEmitters();
+                }
+            }, 60);
+        });
+    }
+
+    /**
+     * Queue a full-scene reconciliation of all Waterline spatial AmbientSound emitters.
+     * @param {{ forceReseed?: boolean }} [options={}]
+     * @returns {Promise<void>}
+     */
+    reconcileSceneEmitters(options = {}) {
+        return this._enqueueEmitterSync(async () => {
+            const scene = canvas?.scene;
+            if (!game.user?.isGM || !scene || !scene.sounds) return;
+            if (typeof scene.createEmbeddedDocuments !== "function") return;
+
+            const wm = game?.ionrift?.waterManager ?? globalThis.WaterManager;
+            if (typeof wm?.getEmitterPlan !== "function") return;
+
+            const regions = Array.from(scene.regions?.values?.() ?? scene.regions?.contents ?? scene.regions ?? []);
+            const activeRegionIds = new Set();
+            const toCreate = [];
+            const toUpdate = [];
+            const toDeleteSet = new Set();
+
+            for (const regionDoc of regions) {
+                if (!regionDoc?.id) continue;
+                activeRegionIds.add(regionDoc.id);
+                const plan = wm.getEmitterPlan(regionDoc);
+                this._collectRegionEmitterDiff(scene, regionDoc.id, plan, options, {
+                    toCreate,
+                    toUpdate,
+                    toDeleteSet
+                });
+            }
+
+            // Prune orphaned Waterline emitters whose parent Region no longer exists
+            const allSounds = Array.from(scene.sounds?.values?.() ?? scene.sounds?.contents ?? scene.sounds ?? []);
+            for (const soundDoc of allSounds) {
+                const resFlags = soundDoc?.flags?.["ionrift-resonance"];
+                const wlFlags = soundDoc?.flags?.["ionrift-waterline"];
+                if (!resFlags?.isWaterlineEmitter && !wlFlags?.isWaterlineEmitter) continue;
+                const rid = resFlags?.waterlineRegionId ?? wlFlags?.regionId;
+                const sid = soundDoc.id ?? soundDoc._id;
+                if (sid && (!rid || !activeRegionIds.has(rid))) {
+                    toDeleteSet.add(sid);
+                }
+            }
+
+            await this._applyEmitterBatch(scene, {
+                toCreate,
+                toUpdate,
+                toDelete: Array.from(toDeleteSet)
+            });
+        });
+    }
+
+    /**
+     * Queue a single-region reconciliation of Waterline spatial AmbientSound emitters.
+     * @param {string} regionId
+     * @param {{ forceReseed?: boolean }} [options={}]
+     * @returns {Promise<void>}
+     */
+    reconcileRegionEmitters(regionId, options = {}) {
+        if (!regionId) return this.reconcileSceneEmitters(options);
+        return this._enqueueEmitterSync(async () => {
+            const scene = canvas?.scene;
+            if (!game.user?.isGM || !scene || !scene.sounds) return;
+            if (typeof scene.createEmbeddedDocuments !== "function") return;
+
+            const wm = game?.ionrift?.waterManager ?? globalThis.WaterManager;
+            const regionsCol = scene.regions;
+            const regionDoc = typeof regionsCol?.get === "function"
+                ? regionsCol.get(regionId)
+                : Array.from(regionsCol?.values?.() ?? regionsCol?.contents ?? regionsCol ?? []).find(r => r?.id === regionId);
+
+            const plan = (regionDoc && typeof wm?.getEmitterPlan === "function")
+                ? wm.getEmitterPlan(regionDoc)
+                : null;
+
+            const toCreate = [];
+            const toUpdate = [];
+            const toDeleteSet = new Set();
+
+            this._collectRegionEmitterDiff(scene, regionId, plan, options, {
+                toCreate,
+                toUpdate,
+                toDeleteSet
+            });
+
+            await this._applyEmitterBatch(scene, {
+                toCreate,
+                toUpdate,
+                toDelete: Array.from(toDeleteSet)
+            });
+        });
+    }
+
+    /**
+     * Compute create/update/delete operations for one Waterline region's AmbientSound emitters.
+     * Materializes tangible native AmbientSound documents even before audio loops are bound
+     * (using path: "" until Resonance Calibration assigns loops), and assigns distinct audio
+     * loop variations round-robin along spatial seed order to avoid phase comb filtering.
+     */
+    _collectRegionEmitterDiff(scene, regionId, plan, options, buckets) {
+        const { toCreate, toUpdate, toDeleteSet } = buckets;
+        const forceReseed = Boolean(options?.forceReseed);
+
+        const allSounds = Array.from(scene.sounds?.values?.() ?? scene.sounds?.contents ?? scene.sounds ?? []);
+        const existing = allSounds
+            .filter(s => {
+                const rf = s?.flags?.["ionrift-resonance"];
+                const wf = s?.flags?.["ionrift-waterline"];
+                const isEmitter = rf?.isWaterlineEmitter === true || wf?.isWaterlineEmitter === true;
+                const ownerId = rf?.waterlineRegionId ?? wf?.regionId;
+                return isEmitter && ownerId === regionId;
+            })
+            .sort((a, b) => {
+                const ia = a.flags?.["ionrift-resonance"]?.seedIndex ?? a.flags?.["ionrift-waterline"]?.seedIndex ?? 0;
+                const ib = b.flags?.["ionrift-resonance"]?.seedIndex ?? b.flags?.["ionrift-waterline"]?.seedIndex ?? 0;
+                return ia - ib;
+            });
+
+        if (!plan || !plan.enabled || !Array.isArray(plan.emitters) || plan.emitters.length === 0) {
+            for (const s of existing) {
+                const sid = s.id ?? s._id;
+                if (sid) toDeleteSet.add(sid);
+            }
+            return;
+        }
+
+        // Cache resolved playable file lists per soundKey for this region
+        const pathsCache = new Map();
+        const getPaths = (soundKey) => {
+            if (!pathsCache.has(soundKey)) {
+                pathsCache.set(soundKey, this._resolvePlayablePaths(soundKey));
+            }
+            return pathsCache.get(soundKey);
+        };
+
+        const desired = [];
+        for (const em of plan.emitters) {
+            const validPaths = getPaths(em.soundKey) ?? [];
+            const hasBoundAudio = validPaths.length > 0;
+            const chosenPath = hasBoundAudio ? validPaths[em.seedIndex % validPaths.length] : "";
+            desired.push({ em, chosenPath, validPaths, hasBoundAudio });
+        }
+
+        if (forceReseed && existing.length > 0) {
+            for (const s of existing) {
+                const sid = s.id ?? s._id;
+                if (sid) toDeleteSet.add(sid);
+            }
+            for (let i = 0; i < desired.length; i++) {
+                const { em, chosenPath, hasBoundAudio } = desired[i];
+                const prev = existing[i] ?? null;
+                const prevManaged = prev?.flags?.["ionrift-resonance"]?.managedPath !== false;
+                const effectivePath = hasBoundAudio
+                    ? chosenPath
+                    : (!prevManaged && prev?.path ? prev.path : "");
+                toCreate.push(this._buildEmitterDocumentData(regionId, em, effectivePath, i, hasBoundAudio));
+            }
+            return;
+        }
+
+        for (let i = 0; i < desired.length; i++) {
+            const { em, chosenPath, validPaths, hasBoundAudio } = desired[i];
+            const current = existing[i] ?? null;
+
+            if (!current) {
+                toCreate.push(this._buildEmitterDocumentData(regionId, em, chosenPath, i, hasBoundAudio));
+                continue;
+            }
+
+            const curId = current.id ?? current._id;
+            const curFlags = current.flags?.["ionrift-resonance"] ?? {};
+            const targetElev = Number.isFinite(em.elevation) ? em.elevation : 0;
+            const targetWalls = Boolean(em.walls);
+            const wasManagedPath = curFlags.managedPath === undefined
+                ? Boolean(current.path)
+                : Boolean(curFlags.managedPath);
+
+            const targetPath = hasBoundAudio
+                ? chosenPath
+                : (wasManagedPath ? "" : (current.path || ""));
+
+            const needsPathUpdate = hasBoundAudio
+                ? (!current.path
+                    || current.path.includes(",")
+                    || curFlags.soundKey !== em.soundKey
+                    || (current.path !== chosenPath && !validPaths.includes(current.path))
+                    || (validPaths.length > 1 && current.path !== chosenPath && curFlags.seedIndex !== i))
+                : (wasManagedPath && Boolean(current.path));
+
+            const needsPosUpdate = Math.abs((current.x ?? 0) - em.x) > 1 || Math.abs((current.y ?? 0) - em.y) > 1;
+            const needsRadiusUpdate = Math.abs((Number(current.radius) || 0) - em.radius) > 0.2;
+            const needsVolumeUpdate = Math.abs((Number(current.volume) ?? 0.5) - em.volume) > 0.01;
+            const needsWallsUpdate = Boolean(current.walls) !== targetWalls;
+            const needsElevUpdate = (Number(current.elevation) || 0) !== targetElev;
+            const needsFlagUpdate = curFlags.soundKey !== em.soundKey || Boolean(curFlags.managedPath) !== hasBoundAudio;
+
+            if (needsPathUpdate || needsPosUpdate || needsRadiusUpdate || needsVolumeUpdate || needsWallsUpdate || needsElevUpdate || needsFlagUpdate) {
+                const patch = {
+                    _id: curId,
+                    x: em.x,
+                    y: em.y,
+                    radius: em.radius,
+                    volume: em.volume,
+                    walls: targetWalls,
+                    elevation: targetElev,
+                    flags: this._buildEmitterFlags(regionId, em, i, hasBoundAudio)
+                };
+                // Only include path when it actually changed so running WebAudio loops never restart unnecessarily
+                if (needsPathUpdate || (current.path || "") !== targetPath) {
+                    patch.path = targetPath;
+                }
+                if (Array.isArray(em.levels) && em.levels.length > 0) {
+                    patch.levels = em.levels;
+                }
+                toUpdate.push(patch);
+            }
+        }
+
+        for (let i = desired.length; i < existing.length; i++) {
+            const sid = existing[i].id ?? existing[i]._id;
+            if (sid) toDeleteSet.add(sid);
+        }
+    }
+
+    _buildEmitterFlags(regionId, em, seedIndex, managedPath = false) {
+        return {
+            "ionrift-resonance": {
+                isWaterlineEmitter: true,
+                waterlineRegionId: regionId,
+                seedIndex,
+                soundKey: em.soundKey,
+                profileKey: em.profileKey,
+                managedPath: Boolean(managedPath)
+            },
+            "ionrift-waterline": {
+                isWaterlineEmitter: true,
+                regionId,
+                seedIndex,
+                soundKey: em.soundKey,
+                profileKey: em.profileKey
+            }
+        };
+    }
+
+    _buildEmitterDocumentData(regionId, em, chosenPath, seedIndex, managedPath = Boolean(chosenPath)) {
+        const doc = {
+            path: chosenPath || "",
+            x: em.x,
+            y: em.y,
+            radius: em.radius,
+            easing: true,
+            walls: Boolean(em.walls),
+            repeat: true,
+            volume: em.volume,
+            elevation: Number.isFinite(em.elevation) ? em.elevation : 0,
+            flags: this._buildEmitterFlags(regionId, em, seedIndex, managedPath)
+        };
+        if (Array.isArray(em.levels) && em.levels.length > 0) {
+            doc.levels = em.levels;
+        }
+        return doc;
+    }
+
+    async _applyEmitterBatch(scene, { toCreate = [], toUpdate = [], toDelete = [] }) {
+        const validDeletes = toDelete.filter(id => Boolean(id) && (typeof scene.sounds?.has !== "function" || scene.sounds.has(id)));
+        let changed = false;
+
+        if (validDeletes.length > 0 && typeof scene.deleteEmbeddedDocuments === "function") {
+            await scene.deleteEmbeddedDocuments("AmbientSound", validDeletes);
+            changed = true;
+        }
+        if (toUpdate.length > 0 && typeof scene.updateEmbeddedDocuments === "function") {
+            await scene.updateEmbeddedDocuments("AmbientSound", toUpdate);
+            changed = true;
+        }
+        if (toCreate.length > 0 && typeof scene.createEmbeddedDocuments === "function") {
+            await scene.createEmbeddedDocuments("AmbientSound", toCreate);
+            changed = true;
+        }
+
+        if (changed) {
+            canvas?.perception?.update?.({ refreshSounds: true });
+            canvas?.sounds?.refresh?.();
+            Logger.log(`WaterlineIntegration | Synced waterbody emitters (+${toCreate.length} ~${toUpdate.length} -${validDeletes.length})`);
+        }
+    }
+
+    _resolvePlayablePaths(soundKey) {
+        if (!soundKey) return [];
+        const resolver = this.handler?.resolver;
+        if (!resolver) return [];
+
+        const raw = typeof resolver.resolveKey === "function"
+            ? resolver.resolveKey(soundKey)
+            : (typeof resolver.resolveKeyDirect === "function" ? resolver.resolveKeyDirect(soundKey) : null);
+
+        if (typeof raw !== "string" || !raw || raw === "__MUTED__") return [];
+
+        return raw
+            .split(",")
+            .map(s => s.trim())
+            .filter(p => Boolean(p) && (p.includes("/") || /\.(wav|mp3|ogg|flac|webm|m4a)$/i.test(p)));
+    }
+
+    _enqueueEmitterSync(fn) {
+        this._emitterSyncQueue = this._emitterSyncQueue.then(fn, fn).catch(err => {
+            Logger.warn("WaterlineIntegration | Emitter sync failed:", err);
+        });
+        return this._emitterSyncQueue;
     }
 
     /**

@@ -696,6 +696,22 @@ export function buildIntegrationTaxonomies() {
                 { id: "WATERLINE_WADE", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineWade.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineWade.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineWade.description") },
                 { id: "WATERLINE_EXIT", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineExit.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineExit.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineExit.description") }
             ]
+        },
+        {
+            label: game.i18n.localize("ionrift-resonance.taxonomy.groupWaterlineAmbients.label"),
+            description: game.i18n.localize("ionrift-resonance.taxonomy.groupWaterlineAmbients.description"),
+            children: [
+                { id: "WATERLINE_AMB_DRIPS", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbDrips.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbDrips.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbDrips.description") },
+                { id: "WATERLINE_AMB_POND", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbPond.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbPond.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbPond.description") },
+                { id: "WATERLINE_AMB_BUBBLING", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbBubbling.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbBubbling.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbBubbling.description") },
+                { id: "WATERLINE_AMB_LAKE", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbLake.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbLake.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbLake.description") },
+                { id: "WATERLINE_AMB_BROOK", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbBrook.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbBrook.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbBrook.description") },
+                { id: "WATERLINE_AMB_RIVER", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbRiver.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbRiver.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbRiver.description") },
+                { id: "WATERLINE_AMB_TORRENT", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbTorrent.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbTorrent.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbTorrent.description") },
+                { id: "WATERLINE_AMB_COAST_GENTLE", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbCoastGentle.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbCoastGentle.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbCoastGentle.description") },
+                { id: "WATERLINE_AMB_COAST_SURF", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbCoastSurf.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbCoastSurf.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbCoastSurf.description") },
+                { id: "WATERLINE_AMB_OCEAN", label: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbOcean.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbOcean.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.waterlineAmbOcean.description") }
+            ]
         }
     ];
 
