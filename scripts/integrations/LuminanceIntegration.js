@@ -456,7 +456,7 @@ export class LuminanceIntegration {
      */
     _isTorchItem(item) {
         if (!item) return false;
-        const fuelType = item.getFlag?.("ionrift-luminance", "fuelType");
+        const fuelType = item.flags?.["ionrift-luminance"]?.fuelType;
         if (fuelType === "torch") return true;
         const name = (item.name ?? "").toLowerCase();
         return /\btorch\b/.test(name);
@@ -478,8 +478,8 @@ export class LuminanceIntegration {
             if (typeof lumApi?.isItemLit === "function") {
                 if (lumApi.isItemLit(item, actor, tokenDoc.object ?? tokenDoc)) return true;
             }
-            const isLit = item.getFlag?.("ionrift-luminance", "isLit") === true
-                || item.getFlag?.("ionrift-luminance", "commandLightActive") === true;
+            const lumFlags = item.flags?.["ionrift-luminance"];
+            const isLit = lumFlags?.isLit === true || lumFlags?.commandLightActive === true;
             if (isLit) return true;
         }
         return false;

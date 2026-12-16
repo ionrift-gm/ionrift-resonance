@@ -231,11 +231,8 @@ export class RespiteIntegration {
         const actor = doc.actor ?? tokenDocOrToken.actor;
 
         const isCampfireByFlag =
-            Boolean(doc?.getFlag?.("ionrift-respite", "isCampfireToken"))
-            || Boolean(doc?.flags?.["ionrift-respite"]?.isCampfireToken)
-            || doc?.getFlag?.("ionrift-respite", "propKey") === "campfire-base"
+            Boolean(doc?.flags?.["ionrift-respite"]?.isCampfireToken)
             || doc?.flags?.["ionrift-respite"]?.propKey === "campfire-base"
-            || actor?.getFlag?.("ionrift-respite", "propKey") === "campfire-base"
             || actor?.flags?.["ionrift-respite"]?.propKey === "campfire-base";
 
         if (isCampfireByFlag) return true;
