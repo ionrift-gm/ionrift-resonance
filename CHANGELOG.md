@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.16.1] - 2026-12-20
+
+### Fixed
+- Torch and campfire sound checks on Foundry V14 no longer error when optional companion modules are not active.
+
 ## [2.16.0] - 2026-12-13
 
 ### Added
