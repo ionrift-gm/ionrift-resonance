@@ -4,6 +4,8 @@ import { Logger } from "../../../utils/Logger.js";
 import { getSubtypeVocalKey, pickBoundMonsterPainKey } from "../../../data/maps/MonsterVocalMap.js";
 import { VocalLayerService } from "../../../services/playback/VocalLayerService.js";
 import { originFromActor, originFromToken } from "../../../services/playback/SoundOrigin.js";
+import { peekMaxImpact, consumeNextImpact, consumeMaxImpact } from "../../../services/playback/ImpactDeferralService.js";
+import { ensureDiceSoNiceObserver, waitFor3dDiceSettle, composeImpactDelay } from "../../../services/playback/DiceSoNiceService.js";
 import { dnd5eNativeTargetResolverMethods } from "./DnD5eNativeTargetResolver.js";
 
 
@@ -118,6 +120,7 @@ export class DnD5eAdapter extends SystemAdapter {
 
     registerHooks() {
         Logger.log("DnD5e Adapter Active");
+        ensureDiceSoNiceObserver();
 
         // Phase 1: Weapon/cast sound fires after the player confirms the dialog
         // dnd5e.postUseActivity fires AFTER confirmation dialog + activity processing
@@ -292,37 +295,73 @@ export class DnD5eAdapter extends SystemAdapter {
         Logger.log(`5e Attack Result: ${item.name} - hitTargets: ${workflow.hitTargets.size}, crit: ${workflow.isCritical}, fumble: ${workflow.isFumble}`);
 
         const missSubject = workflow.targets?.first?.() || null;
-        if (workflow.isFumble) {
-            // Nat 1: roll fumble stinger + miss sound
-            this.play(SOUND_EVENTS.ROLL_FUMBLE);
-            const fumbleDelay = orch?.getNamedOffset("FUMBLE_MISS_DELAY") ?? 200;
+        const isFumble = Boolean(workflow.isFumble);
+        const isCritical = Boolean(workflow.isCritical);
+        const hitCount = workflow.hitTargets?.size ?? 0;
+        const critTargets = workflow.hitTargets?.size
+            ? Array.from(workflow.hitTargets)
+            : Array.from(workflow.targets ?? []);
+        const settleGraceMs = orch?.getNamedOffset?.("DICE_SETTLE_GRACE") ?? 100;
+
+        if (isFumble) {
+            const rawImpact = consumeNextImpact(missSubject);
+            const fumbleDelayBase = orch?.getNamedOffset("FUMBLE_MISS_DELAY") ?? 200;
             const missOverride = this._getItemMissOverride(item);
-            if (missOverride === null) {
-                Logger.log(`DnD5e | Fumble miss muted for ${item.name}`);
-            } else if (missOverride) {
-                Logger.log(`DnD5e | Fumble miss item override: ${missOverride}`);
-                this.playAt(missOverride, missSubject, fumbleDelay);
-            } else {
-                this.playAt(this._getMissKey(item), missSubject, fumbleDelay);
-            }
-        } else if (workflow.hitTargets.size === 0) {
-            // Weapon-type-aware miss sound — item override wins
+            const missKey = this._getMissKey(item);
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                const fumbleStart = had3dDice ? grace : 0;
+                this.play(SOUND_EVENTS.ROLL_FUMBLE, fumbleStart);
+                const fumbleDelay = Math.max(fumbleStart + fumbleDelayBase, impactDelayMs);
+                if (missOverride === null) {
+                    Logger.log(`DnD5e | Fumble miss muted for ${item.name}`);
+                } else if (missOverride) {
+                    Logger.log(`DnD5e | Fumble miss item override: ${missOverride}`);
+                    this.playAt(missOverride, missSubject, fumbleDelay);
+                } else {
+                    this.playAt(missKey, missSubject, fumbleDelay);
+                }
+            }, { settleGraceMs });
+        } else if (hitCount === 0) {
+            const rawImpact = consumeNextImpact(missSubject);
             const missOverride = this._getItemMissOverride(item);
-            if (missOverride === null) {
-                Logger.log(`DnD5e | Miss muted for ${item.name}`);
-            } else if (missOverride) {
-                Logger.log(`DnD5e | Miss item override: ${missOverride}`);
-                this.playAt(missOverride, missSubject);
-            } else {
-                const missKey = this._getMissKey(item);
-                Logger.log(`DnD5e | Miss type: ${missKey}`);
-                this.playAt(missKey, missSubject);
-            }
-        } else if (workflow.isCritical) {
-            // Nat 20: roll crit stinger + weapon impact decoration
-            this.play(SOUND_EVENTS.ROLL_CRIT);
-            const critDelay = orch?.getNamedOffset("CRIT_DECORATION_DELAY") ?? 300;
-            this.play(SOUND_EVENTS.CRIT_DECORATION, critDelay);
+            const missKey = this._getMissKey(item);
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                if (missOverride === null) {
+                    Logger.log(`DnD5e | Miss muted for ${item.name}`);
+                } else if (missOverride) {
+                    Logger.log(`DnD5e | Miss item override: ${missOverride}`);
+                    this.playAt(missOverride, missSubject, impactDelayMs);
+                } else {
+                    Logger.log(`DnD5e | Miss type: ${missKey}`);
+                    this.playAt(missKey, missSubject, impactDelayMs);
+                }
+            }, { settleGraceMs });
+        } else if (isCritical) {
+            // Nat 20: peek impact ETA without consuming so handleDamage still consumes it
+            const rawImpact = peekMaxImpact(critTargets);
+            const critOffset = orch?.getNamedOffset("CRIT_DECORATION_DELAY") ?? 300;
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                this.play(SOUND_EVENTS.ROLL_CRIT, impactDelayMs);
+                this.play(SOUND_EVENTS.CRIT_DECORATION, critOffset + impactDelayMs);
+            }, { settleGraceMs });
         }
         // Normal hits: damage hook handles CORE_HIT + pain/death
     }
@@ -441,6 +480,7 @@ export class DnD5eAdapter extends SystemAdapter {
         const VOCAL_STAGGER = orch?.getNamedOffset("VOCAL_STAGGER") ?? 400;
         const AOE_VOCAL_MAX = orch?.getNamedOffset("AOE_VOCAL_MAX") ?? 400;
         const SPELL_BONUS = (item?.type === "spell") ? (orch?.getNamedOffset("SPELL_AUDIO_BONUS") ?? 150) : 0;
+        const settleGraceMs = orch?.getNamedOffset?.("DICE_SETTLE_GRACE") ?? 100;
         const isAoE = scopeSize > AOE_THRESHOLD;
         const emit = (key, delay, reason, subject, spatialKey) => {
             const options = {
@@ -481,30 +521,49 @@ export class DnD5eAdapter extends SystemAdapter {
 
         if (isAoE) {
             Logger.log(`${logPrefix} | AoE detected. Playing single hit + up to ${MAX_AOE_VOCALS} vocals.`);
-            emitHit(0, "aoe-impact", allTargets[0]);
+            const rawImpact = consumeMaxImpact(allTargets);
 
+            // Snapshot HP/death assessments synchronously before waiting for 3D dice so
+            // delayed damage application cannot double-subtract HP.
             const vocalCandidates = [];
             for (const token of allTargets) {
                 const actor = token.actor;
                 if (!actor) continue;
                 vocalCandidates.push({ actor, ...this._assessDamageTarget(actor, totalDamage) });
             }
+            const firstTarget = allTargets[0];
 
-            const shuffled = vocalCandidates.sort(() => Math.random() - 0.5);
-            shuffled.slice(0, MAX_AOE_VOCALS).forEach((target) => {
-                const stagger = Math.floor(Math.random() * AOE_VOCAL_MAX) + SPELL_BONUS;
-                this._playVocalForTarget(target.actor, target.isPC, target.isDead, stagger, trace);
-            });
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs, finishDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    finishDelayMs: rawImpact.finishDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                emitHit(impactDelayMs, "aoe-impact", firstTarget);
+
+                const vocalFloor = finishDelayMs > 0 ? Math.max(impactDelayMs, finishDelayMs + 80) : impactDelayMs;
+                const shuffled = vocalCandidates.sort(() => Math.random() - 0.5);
+                shuffled.slice(0, MAX_AOE_VOCALS).forEach((target) => {
+                    const stagger = vocalFloor + Math.floor(Math.random() * AOE_VOCAL_MAX) + SPELL_BONUS;
+                    this._playVocalForTarget(target.actor, target.isPC, target.isDead, stagger, trace);
+                });
+            }, { settleGraceMs });
             return;
         }
 
         if (allTargets.length === 0) {
-            if (trace) this._traceNative("damage.noTargets", "playing generic CORE_HIT only; no pain/death vocals");
-            Logger.log(`${logPrefix} | No targets resolved, playing generic hit impact`);
-            emitHit(0, "generic-impact-no-targets");
+            waitFor3dDiceSettle(({ had3dDice, settleGraceMs: grace }) => {
+                if (trace) this._traceNative("damage.noTargets", "playing generic CORE_HIT only; no pain/death vocals");
+                Logger.log(`${logPrefix} | No targets resolved, playing generic hit impact`);
+                emitHit(had3dDice ? grace : 0, "generic-impact-no-targets");
+            }, { settleGraceMs });
             return;
         }
 
+        // Snapshot target assessments and impact ETAs synchronously before any 3D dice wait.
+        const preparedTargets = [];
         for (const token of allTargets) {
             const actor = token.actor;
             if (!actor) {
@@ -513,7 +572,8 @@ export class DnD5eAdapter extends SystemAdapter {
                 continue;
             }
 
-            const { isDead, isPC, currentHp, maxHp, estimatedHp } = this._assessDamageTarget(actor, totalDamage);
+            const assessment = this._assessDamageTarget(actor, totalDamage);
+            const { isDead, isPC, currentHp, maxHp, estimatedHp } = assessment;
             Logger.log(`${logPrefix} | ${actor.name} HP: ${currentHp}/${maxHp} -> est. ${estimatedHp} after ${totalDamage} dmg (PC: ${isPC})`);
             if (trace) {
                 this._traceNative("damage.target", {
@@ -527,9 +587,26 @@ export class DnD5eAdapter extends SystemAdapter {
                 });
             }
 
-            emitHit(0, `impact-${actor.name}`, token);
-            this._playVocalForTarget(actor, isPC, isDead, VOCAL_STAGGER + SPELL_BONUS, trace);
+            preparedTargets.push({ token, actor, ...assessment, rawImpact: consumeNextImpact(token) });
         }
+
+        if (preparedTargets.length === 0) return;
+
+        waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+            for (const entry of preparedTargets) {
+                const { impactDelayMs, finishDelayMs } = composeImpactDelay({
+                    impactDelayMs: entry.rawImpact.impactDelayMs,
+                    finishDelayMs: entry.rawImpact.finishDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                emitHit(impactDelayMs, `impact-${entry.actor.name}`, entry.token);
+                const baseVocalDelay = impactDelayMs + VOCAL_STAGGER + SPELL_BONUS;
+                const vocalDelay = finishDelayMs > 0 ? Math.max(baseVocalDelay, finishDelayMs + 120) : baseVocalDelay;
+                this._playVocalForTarget(entry.actor, entry.isPC, entry.isDead, vocalDelay, trace);
+            }
+        }, { settleGraceMs });
     }
 
     _assessDamageTarget(actor, totalDamage) {
@@ -690,23 +767,45 @@ export class DnD5eAdapter extends SystemAdapter {
         Logger.log(`DnD5e Native | Attack result - total:${total}, target(AC):${target ?? "?"}, crit:${isCritical}, fumble:${isFumble}`);
 
         const orch = this.handler?.orchestrator;
+        const settleGraceMs = orch?.getNamedOffset?.("DICE_SETTLE_GRACE") ?? 100;
+        const nativeTargets = Array.from(globalThis.game?.user?.targets ?? []);
 
         if (isFumble) {
             this._traceNative("attack.outcome", "fumble -> ROLL_FUMBLE + miss");
             Logger.log("DnD5e Native | Fumble! Playing fumble + miss stingers");
-            this._playTraced(SOUND_EVENTS.ROLL_FUMBLE, 0, "attack-fumble");
+            const rawImpact = consumeMaxImpact(nativeTargets);
             const missKey = this._getMissKey(item);
-            const fumbleDelay = orch?.getNamedOffset("FUMBLE_MISS_DELAY") ?? 200;
-            this._playTraced(missKey, fumbleDelay, "attack-fumble-miss");
+            const fumbleDelayBase = orch?.getNamedOffset("FUMBLE_MISS_DELAY") ?? 200;
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                const fumbleStart = had3dDice ? grace : 0;
+                this._playTraced(SOUND_EVENTS.ROLL_FUMBLE, fumbleStart, "attack-fumble");
+                const fumbleDelay = Math.max(fumbleStart + fumbleDelayBase, impactDelayMs);
+                this._playTraced(missKey, fumbleDelay, "attack-fumble-miss");
+            }, { settleGraceMs });
             return;
         }
 
         if (isCritical) {
             this._traceNative("attack.outcome", "critical -> ROLL_CRIT + decoration");
             Logger.log("DnD5e Native | Critical hit! Playing crit stinger");
-            this._playTraced(SOUND_EVENTS.ROLL_CRIT, 0, "attack-crit");
+            const rawImpact = peekMaxImpact(nativeTargets);
             const critDelay = orch?.getNamedOffset("CRIT_DECORATION_DELAY") ?? 300;
-            this._playTraced(SOUND_EVENTS.CRIT_DECORATION, critDelay, "attack-crit-decoration");
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                this._playTraced(SOUND_EVENTS.ROLL_CRIT, impactDelayMs, "attack-crit");
+                this._playTraced(SOUND_EVENTS.CRIT_DECORATION, impactDelayMs + critDelay, "attack-crit-decoration");
+            }, { settleGraceMs });
             return;
         }
 
@@ -718,10 +817,19 @@ export class DnD5eAdapter extends SystemAdapter {
 
         const isMiss = total < target;
         if (isMiss) {
+            const rawImpact = consumeMaxImpact(nativeTargets);
             const missKey = this._getMissKey(item);
-            this._traceNative("attack.outcome", { result: "miss", missKey, total, targetAc: target });
-            Logger.log(`DnD5e Native | Miss (${total} < AC ${target}) - playing ${missKey}`);
-            this._playTraced(missKey, 0, "attack-miss");
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                this._traceNative("attack.outcome", { result: "miss", missKey, total, targetAc: target, impactDelayMs });
+                Logger.log(`DnD5e Native | Miss (${total} < AC ${target}) - playing ${missKey}`);
+                this._playTraced(missKey, impactDelayMs, "attack-miss");
+            }, { settleGraceMs });
         } else {
             this._traceNative("attack.outcome", { result: "hit", total, targetAc: target, note: "impact deferred to rollDamageV2" });
             Logger.log(`DnD5e Native | Hit (${total} >= AC ${target}) - deferring impact to damage roll`);

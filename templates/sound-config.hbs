@@ -322,6 +322,56 @@
                         <p style="font-size:0.8em; opacity:0.55; margin:0 0 10px 0;">
                             {{{localize "ionrift-resonance.config.soundTimingDesc"}}}
                         </p>
+
+                        {{#if tiers.orchestrator.diceSoNice.isActive}}
+                        <div id="orchestrator-dsn-status" class="orchestrator-dsn-card is-active"
+                            style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin-bottom:12px; border-radius:6px; background:rgba(124,58,237,0.12); border:1px solid rgba(155,89,182,0.42);">
+                            <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                                <div style="flex:0 0 auto; width:30px; height:30px; border-radius:6px; display:flex; align-items:center; justify-content:center; background:rgba(52,211,153,0.16); border:1px solid rgba(52,211,153,0.38); color:#6ee7b7; font-size:0.95em;">
+                                    <i class="fas fa-dice-d20"></i>
+                                </div>
+                                <div style="min-width:0; flex:1;">
+                                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:2px;">
+                                        <span style="font-size:0.9em; font-weight:600; color:#f3effa;">{{localize "ionrift-resonance.config.orchestrator.dsnTitle"}}</span>
+                                        {{#if tiers.orchestrator.diceSoNice.hasObservedRoll}}
+                                        <span style="font-family:monospace; font-size:0.74em; color:#c4a0dc; background:rgba(0,0,0,0.32); border:1px solid rgba(255,255,255,0.1); border-radius:3px; padding:1px 6px; white-space:nowrap;">{{localize "ionrift-resonance.config.orchestrator.dsnLastRoll" durationMs=tiers.orchestrator.diceSoNice.lastRollDurationMs}}</span>
+                                        {{/if}}
+                                    </div>
+                                    <div style="font-size:0.78em; color:rgba(255,255,255,0.72); line-height:1.35;">{{localize "ionrift-resonance.config.orchestrator.dsnActiveDesc"}}</div>
+                                </div>
+                            </div>
+                            <span class="ionrift-badge" style="flex:0 0 auto; white-space:nowrap; font-size:0.72em; font-weight:600; letter-spacing:0.04em; text-transform:uppercase; padding:3px 9px; border-radius:999px; background:rgba(16,185,129,0.18); border:1px solid rgba(52,211,153,0.45); color:#6ee7b7;">{{localize "ionrift-resonance.config.orchestrator.dsnBadgeActive"}}</span>
+                        </div>
+                        {{else if tiers.orchestrator.diceSoNice.isClientDisabled}}
+                        <div id="orchestrator-dsn-status" class="orchestrator-dsn-card is-client-disabled"
+                            style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin-bottom:12px; border-radius:6px; background:rgba(245,158,11,0.09); border:1px solid rgba(245,158,11,0.32);">
+                            <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                                <div style="flex:0 0 auto; width:30px; height:30px; border-radius:6px; display:flex; align-items:center; justify-content:center; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.36); color:#fbbf24; font-size:0.95em;">
+                                    <i class="fas fa-dice-d20"></i>
+                                </div>
+                                <div style="min-width:0; flex:1;">
+                                    <div style="font-size:0.9em; font-weight:600; color:#f3effa; margin-bottom:2px;">{{localize "ionrift-resonance.config.orchestrator.dsnTitle"}}</div>
+                                    <div style="font-size:0.78em; color:rgba(255,255,255,0.7); line-height:1.35;">{{localize "ionrift-resonance.config.orchestrator.dsnClientOffDesc"}}</div>
+                                </div>
+                            </div>
+                            <span class="ionrift-badge" style="flex:0 0 auto; white-space:nowrap; font-size:0.72em; font-weight:600; letter-spacing:0.04em; text-transform:uppercase; padding:3px 9px; border-radius:999px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.42); color:#fcd34d;">{{localize "ionrift-resonance.config.orchestrator.dsnBadgeClientOff"}}</span>
+                        </div>
+                        {{else}}
+                        <div id="orchestrator-dsn-status" class="orchestrator-dsn-card is-inactive"
+                            style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin-bottom:12px; border-radius:6px; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.09);">
+                            <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                                <div style="flex:0 0 auto; width:30px; height:30px; border-radius:6px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); color:rgba(255,255,255,0.45); font-size:0.95em;">
+                                    <i class="fas fa-dice-d20"></i>
+                                </div>
+                                <div style="min-width:0; flex:1;">
+                                    <div style="font-size:0.9em; font-weight:600; color:rgba(255,255,255,0.86); margin-bottom:2px;">{{localize "ionrift-resonance.config.orchestrator.dsnTitle"}}</div>
+                                    <div style="font-size:0.78em; color:rgba(255,255,255,0.58); line-height:1.35;">{{localize "ionrift-resonance.config.orchestrator.dsnInactiveDesc"}}</div>
+                                </div>
+                            </div>
+                            <span class="ionrift-badge" style="flex:0 0 auto; white-space:nowrap; font-size:0.72em; font-weight:600; letter-spacing:0.04em; text-transform:uppercase; padding:3px 9px; border-radius:999px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); color:rgba(255,255,255,0.62);">{{localize "ionrift-resonance.config.orchestrator.dsnBadgeInactive"}}</span>
+                        </div>
+                        {{/if}}
+
                         <table style="width:100%; border-collapse:collapse; font-size:0.88em;">
                             <thead>
                                 <tr style="opacity:0.5; font-size:0.8em;">
@@ -335,14 +385,19 @@
                             </thead>
                             <tbody>
                                 {{#each tiers.orchestrator.namedOffsets}}
-                                <tr style="border-top: 1px solid rgba(255,255,255,0.05); background: transparent;">
-                                    <td style="padding: 5px 6px;">{{this.label}}</td>
+                                <tr style="border-top: 1px solid rgba(255,255,255,0.05); background: transparent; {{#if this.isIdle}}opacity:0.48;{{/if}}">
+                                    <td style="padding: 5px 6px;">
+                                        <span>{{this.label}}</span>
+                                        {{#if this.isIdle}}
+                                        <span style="margin-left:6px; font-size:0.74em; padding:1px 6px; border-radius:3px; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); color:rgba(255,255,255,0.72);">{{localize "ionrift-resonance.config.orchestrator.dsnRowIdleTag"}}</span>
+                                        {{/if}}
+                                    </td>
                                     <td style="text-align:center; padding: 5px 6px; opacity:0.5; font-size:0.9em;">
                                         {{this.defaultMs}}ms</td>
                                     <td style="padding: 4px 6px; text-align:center;">
                                         <input type="number" class="orchestrator-offset-input" data-offset="{{this.id}}"
                                             value="{{this.overrideMs}}" placeholder="{{this.defaultMs}}" min="0"
-                                            step="50"
+                                            step="50" {{#if this.isIdle}}{{#unless this.hasOverride}}disabled{{/unless}}{{/if}}
                                             style="width:80px; text-align:center; background:rgba(255,255,255,0.07); border:1px solid {{#if this.accentBorder}}rgba(124,58,237,0.6){{else}}rgba(255,255,255,0.15){{/if}}; color:#fff; padding:2px 4px; border-radius:3px;">
                                     </td>
                                     <td style="text-align:center; padding: 4px 6px;">

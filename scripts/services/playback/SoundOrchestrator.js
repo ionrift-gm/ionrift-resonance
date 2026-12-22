@@ -87,7 +87,8 @@ export class SoundOrchestrator {
     };
 
     static DEFAULT_OFFSETS = {
-        VOCAL_STAGGER: 1400,
+        VOCAL_STAGGER: 400,
+        DICE_SETTLE_GRACE: 100,
         AOE_VOCAL_MAX: 400,
         SPELL_AUDIO_BONUS: 150,
         FUMBLE_MISS_DELAY: 200,
@@ -98,6 +99,7 @@ export class SoundOrchestrator {
 
     static OFFSET_LABELS = {
         VOCAL_STAGGER: "Vocal Delay (after impact)",
+        DICE_SETTLE_GRACE: "3D Dice Settle Padding",
         AOE_VOCAL_MAX: "AoE Vocal Stagger (max)",
         SPELL_AUDIO_BONUS: "Spell Audio Bonus",
         FUMBLE_MISS_DELAY: "Fumble to Miss Delay",

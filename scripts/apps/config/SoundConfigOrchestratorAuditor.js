@@ -6,6 +6,7 @@
 import { Logger } from "../../utils/Logger.js";
 import { getSoundOrchestrator } from "../../composition/accessors.js";
 import { isFeatureFlagEnabled } from "../../data/featureFlags.js";
+import { getDiceSoNiceStatus } from "../../services/playback/DiceSoNiceService.js";
 
 export const soundConfigOrchestratorAuditorMethods = {
 
@@ -162,6 +163,15 @@ export const soundConfigOrchestratorAuditorMethods = {
             if (raw2) { const c2 = JSON.parse(raw2); offsets = c2.offsets ?? {}; }
         } catch (e) { }
 
+        const dsn = getDiceSoNiceStatus();
+        const diceSoNice = {
+            isActive: dsn.state === "active",
+            isClientDisabled: dsn.state === "client_disabled",
+            isInactive: dsn.state === "inactive",
+            hasObservedRoll: dsn.state === "active" && typeof dsn.lastRollDurationMs === "number" && dsn.lastRollDurationMs > 0,
+            lastRollDurationMs: dsn.lastRollDurationMs ?? 0
+        };
+
         const spellVocalEnabled = isFeatureFlagEnabled("SPELL_VOCAL_LAYER");
         const namedOffsets = Object.entries(getSoundOrchestrator().DEFAULT_OFFSETS)
             .filter(([id]) => spellVocalEnabled || id !== "SPELL_VOCAL_LEAD_IN")
@@ -173,11 +183,13 @@ export const soundConfigOrchestratorAuditorMethods = {
                     defaultMs,
                     overrideMs: override !== undefined ? String(override) : "",
                     hasOverride: override !== undefined,
-                    accentBorder: override !== undefined
+                    accentBorder: override !== undefined,
+                    isDsnOffset: id === "DICE_SETTLE_GRACE",
+                    isIdle: id === "DICE_SETTLE_GRACE" && !diceSoNice.isActive
                 };
             });
 
-        return { categories, timing: timingEntries, hasTiming: timingEntries.length > 0, namedOffsets };
+        return { categories, timing: timingEntries, hasTiming: timingEntries.length > 0, namedOffsets, diceSoNice };
     },
 
     /**

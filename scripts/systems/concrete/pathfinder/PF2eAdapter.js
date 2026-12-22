@@ -4,6 +4,8 @@ import { Logger } from "../../../utils/Logger.js";
 import { getSubtypeVocalKey, pickBoundMonsterPainKey } from "../../../data/maps/MonsterVocalMap.js";
 import { VocalLayerService } from "../../../services/playback/VocalLayerService.js";
 import { originFromActor, originFromToken } from "../../../services/playback/SoundOrigin.js";
+import { peekMaxImpact, consumeNextImpact, consumeMaxImpact } from "../../../services/playback/ImpactDeferralService.js";
+import { ensureDiceSoNiceObserver, waitFor3dDiceSettle, composeImpactDelay } from "../../../services/playback/DiceSoNiceService.js";
 
 export class PF2eAdapter extends SystemAdapter {
 
@@ -37,6 +39,7 @@ export class PF2eAdapter extends SystemAdapter {
 
     registerHooks() {
         Logger.log("PF2e Adapter Active");
+        ensureDiceSoNiceObserver();
 
         Hooks.on("createChatMessage", (message, options, userId) => {
             if (!game.user.isGM) return;
@@ -195,23 +198,54 @@ export class PF2eAdapter extends SystemAdapter {
 
     _handleOutcome(outcome, item, message = null) {
         const orch = this.handler?.orchestrator;
-        const targetToken = message ? this._getTargets(message)[0] : null;
+        const targets = message ? this._getTargets(message) : [];
+        const targetToken = targets[0] ?? null;
+        const settleGraceMs = orch?.getNamedOffset?.("DICE_SETTLE_GRACE") ?? 100;
 
         if (outcome === "criticalFailure") {
-            this.play(SOUND_EVENTS.ROLL_FUMBLE);
+            const rawImpact = consumeNextImpact(targetToken);
             const missKey = this._getMissKey(item);
-            const fumbleDelay = orch?.getNamedOffset("FUMBLE_MISS_DELAY") ?? 200;
-            this.playAt(missKey, targetToken, fumbleDelay);
+            const fumbleDelayBase = orch?.getNamedOffset("FUMBLE_MISS_DELAY") ?? 200;
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                const fumbleStart = had3dDice ? grace : 0;
+                this.play(SOUND_EVENTS.ROLL_FUMBLE, fumbleStart);
+                const fumbleDelay = Math.max(fumbleStart + fumbleDelayBase, impactDelayMs);
+                this.playAt(missKey, targetToken, fumbleDelay);
+            }, { settleGraceMs });
 
         } else if (outcome === "failure") {
+            const rawImpact = consumeNextImpact(targetToken);
             const missKey = this._getMissKey(item);
-            Logger.log(`PF2e | Miss type: ${missKey}`);
-            this.playAt(missKey, targetToken);
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                Logger.log(`PF2e | Miss type: ${missKey}`);
+                this.playAt(missKey, targetToken, impactDelayMs);
+            }, { settleGraceMs });
 
         } else if (outcome === "criticalSuccess") {
-            this.play(SOUND_EVENTS.ROLL_CRIT);
+            const rawImpact = peekMaxImpact(targets);
             const critDelay = orch?.getNamedOffset("CRIT_DECORATION_DELAY") ?? 300;
-            this.play(SOUND_EVENTS.CRIT_DECORATION, critDelay);
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                this.play(SOUND_EVENTS.ROLL_CRIT, impactDelayMs);
+                this.play(SOUND_EVENTS.CRIT_DECORATION, impactDelayMs + critDelay);
+            }, { settleGraceMs });
         }
         // "success" (normal hit): damage roll hook handles CORE_HIT + vocals
     }
@@ -267,9 +301,10 @@ export class PF2eAdapter extends SystemAdapter {
         const MAX_AOE_VOCALS = 5;
 
         const orch = this.handler?.orchestrator;
-        const VOCAL_STAGGER = orch?.getNamedOffset("VOCAL_STAGGER") ?? 1400;
+        const VOCAL_STAGGER = orch?.getNamedOffset("VOCAL_STAGGER") ?? 400;
         const AOE_VOCAL_MAX = orch?.getNamedOffset("AOE_VOCAL_MAX") ?? 400;
         const SPELL_BONUS = (item?.type === "spell") ? (orch?.getNamedOffset("SPELL_AUDIO_BONUS") ?? 150) : 0;
+        const settleGraceMs = orch?.getNamedOffset?.("DICE_SETTLE_GRACE") ?? 100;
 
         const allTargets = targets.slice(0, MAX_TARGETS);
         const isAoE = allTargets.length > AOE_THRESHOLD;
@@ -277,8 +312,7 @@ export class PF2eAdapter extends SystemAdapter {
         Logger.log(`PF2e | Damage: ${totalDamage} to ${allTargets.length} targets, AoE=${isAoE}`);
 
         if (isAoE) {
-            this.playAt(SOUND_EVENTS.BLOODY_HIT, allTargets[0]);
-
+            const rawImpact = consumeMaxImpact(allTargets);
             const vocalCandidates = [];
             for (const token of allTargets) {
                 const actor = token.actor;
@@ -286,31 +320,63 @@ export class PF2eAdapter extends SystemAdapter {
                 const { isDead, isPC } = this._assessTarget(actor, totalDamage);
                 vocalCandidates.push({ actor, isPC, isDead });
             }
+            const firstTarget = allTargets[0];
 
-            const shuffled = vocalCandidates.sort(() => Math.random() - 0.5);
-            shuffled.slice(0, MAX_AOE_VOCALS).forEach((target) => {
-                const stagger = Math.floor(Math.random() * AOE_VOCAL_MAX) + SPELL_BONUS;
-                this._playVocalForTarget(target.actor, target.isPC, target.isDead, stagger);
-            });
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs, finishDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    finishDelayMs: rawImpact.finishDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                this.playAt(SOUND_EVENTS.BLOODY_HIT, firstTarget, impactDelayMs);
+
+                const vocalFloor = finishDelayMs > 0 ? Math.max(impactDelayMs, finishDelayMs + 80) : impactDelayMs;
+                const shuffled = vocalCandidates.sort(() => Math.random() - 0.5);
+                shuffled.slice(0, MAX_AOE_VOCALS).forEach((target) => {
+                    const stagger = vocalFloor + Math.floor(Math.random() * AOE_VOCAL_MAX) + SPELL_BONUS;
+                    this._playVocalForTarget(target.actor, target.isPC, target.isDead, stagger);
+                });
+            }, { settleGraceMs });
 
         } else if (allTargets.length > 0) {
+            const preparedTargets = [];
             for (const token of allTargets) {
                 const actor = token.actor;
                 if (!actor) {
                     Logger.log("PF2e | No actor for token, skipping");
                     continue;
                 }
-                const { isDead, isPC, currentHp, maxHp, estimatedHp } = this._assessTarget(actor, totalDamage);
+                const assessment = this._assessTarget(actor, totalDamage);
+                const { isDead, isPC, currentHp, maxHp, estimatedHp } = assessment;
                 Logger.log(`PF2e | ${actor.name} HP: ${currentHp}/${maxHp} -> est. ${estimatedHp} after ${totalDamage} dmg (PC: ${isPC})`);
-
-                this.playAt(SOUND_EVENTS.BLOODY_HIT, token);
-                this._playVocalForTarget(actor, isPC, isDead, VOCAL_STAGGER + SPELL_BONUS);
+                preparedTargets.push({ token, actor, ...assessment, rawImpact: consumeNextImpact(token) });
             }
+            if (preparedTargets.length === 0) return;
+
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                for (const entry of preparedTargets) {
+                    const { impactDelayMs, finishDelayMs } = composeImpactDelay({
+                        impactDelayMs: entry.rawImpact.impactDelayMs,
+                        finishDelayMs: entry.rawImpact.finishDelayMs,
+                        waitedMs,
+                        had3dDice,
+                        settleGraceMs: grace
+                    });
+                    this.playAt(SOUND_EVENTS.BLOODY_HIT, entry.token, impactDelayMs);
+                    const baseVocalDelay = impactDelayMs + VOCAL_STAGGER + SPELL_BONUS;
+                    const vocalDelay = finishDelayMs > 0 ? Math.max(baseVocalDelay, finishDelayMs + 120) : baseVocalDelay;
+                    this._playVocalForTarget(entry.actor, entry.isPC, entry.isDead, vocalDelay);
+                }
+            }, { settleGraceMs });
         } else {
             // No targets resolved (player didn't target before rolling).
             // Still play a generic hit impact so damage isn't silent.
-            Logger.log("PF2e | No targets resolved, playing generic hit impact");
-            this.play(SOUND_EVENTS.BLOODY_HIT);
+            waitFor3dDiceSettle(({ had3dDice, settleGraceMs: grace }) => {
+                Logger.log("PF2e | No targets resolved, playing generic hit impact");
+                this.play(SOUND_EVENTS.BLOODY_HIT, had3dDice ? grace : 0);
+            }, { settleGraceMs });
         }
     }
 

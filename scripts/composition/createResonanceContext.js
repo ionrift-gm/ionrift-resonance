@@ -7,6 +7,8 @@ import { SoundResolver } from "../services/playback/SoundResolver.js";
 import { SyrinscapeProvider } from "../providers/concrete/SyrinscapeProvider.js";
 import { soundManager } from "../services/playback/SoundManager.js";
 import { SoundPickerApp } from "../apps/browse/SoundPickerApp.js";
+import { deferNextImpact, clearPendingImpacts } from "../services/playback/ImpactDeferralService.js";
+import { ensureDiceSoNiceObserver, getDiceSoNiceStatus } from "../services/playback/DiceSoNiceService.js";
 
 export function createResonanceContext() {
     const config = new ResonanceConfig();
@@ -31,6 +33,7 @@ export function createResonanceContext() {
 }
 
 export async function startResonanceRuntime(ctx) {
+    ensureDiceSoNiceObserver();
     game.ionrift.resonance.SoundPackLoader = SoundPackLoader;
 
     await Promise.allSettled([
@@ -61,8 +64,16 @@ export function exposeResonanceApi(ctx) {
         SoundPackLoader: ctx.SoundPackLoader,
         SoundOrchestrator: ctx.SoundOrchestrator,
         SyrinscapeProvider: ctx.SyrinscapeProvider,
-        SoundPickerApp: ctx.SoundPickerApp
+        SoundPickerApp: ctx.SoundPickerApp,
+        deferNextImpact,
+        clearPendingImpacts,
+        getDiceSoNiceStatus
     };
+
+    const mod = globalThis.game?.modules?.get?.("ionrift-resonance");
+    if (mod) {
+        mod.api = game.ionrift.resonance;
+    }
 
     if (ctx.handler) {
         game.ionrift.handler = ctx.handler;
