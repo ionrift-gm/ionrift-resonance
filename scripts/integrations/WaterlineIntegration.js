@@ -195,6 +195,7 @@ export class WaterlineIntegration {
             if (
                 key === "ionrift-resonance.customSoundBindings"
                 || key === "ionrift-resonance.overlayWorldState"
+                || key === "ionrift-library.overlayWorldState"
                 || key === "ionrift-resonance.cachedMergedBindings"
             ) {
                 void this.reconcileSceneEmitters();

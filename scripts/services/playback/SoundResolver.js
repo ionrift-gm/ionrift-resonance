@@ -242,7 +242,7 @@ export class SoundResolver {
             return "DIRECTOR_REVEAL_GENERIC";
         }
         // Module cues are their own events. An empty slot stays silent.
-        if (specificKey.startsWith("DIRECTOR_") || specificKey.startsWith("RESPITE_") || specificKey.startsWith("QUIZ_") || specificKey.startsWith("CURSEWRIGHT_") || specificKey.startsWith("LUMINANCE_") || specificKey.startsWith("TRIPWIRE_") || specificKey.startsWith("WATERLINE_") || specificKey.startsWith("QOL_")) return null;
+        if (specificKey.startsWith("DIRECTOR_") || specificKey.startsWith("RESPITE_") || specificKey.startsWith("QUIZ_") || specificKey.startsWith("CURSEWRIGHT_") || specificKey.startsWith("LUMINANCE_") || specificKey.startsWith("TRIPWIRE_") || specificKey.startsWith("WATERLINE_") || specificKey.startsWith("QOL_") || specificKey.startsWith("VOICE_") || specificKey.startsWith("PUZZLE_")) return null;
 
         // Core Groups - named intermediates now exposed as ASK_GENERIC_MELEE/RANGED constants.
         // Chain still terminates at CORE_WHOOSH until default preset binds MELEE/RANGED directly.

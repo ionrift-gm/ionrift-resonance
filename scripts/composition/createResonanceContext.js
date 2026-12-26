@@ -1,4 +1,5 @@
 import { SOUND_EVENTS } from "../data/constants.js";
+import { Logger } from "../utils/Logger.js";
 import { SoundPackLoader } from "../services/packs/SoundPackLoader.js";
 import { SoundHandler } from "../services/playback/SoundHandler.js";
 import { SoundOrchestrator } from "../services/playback/SoundOrchestrator.js";
@@ -36,18 +37,19 @@ export async function startResonanceRuntime(ctx) {
     ensureDiceSoNiceObserver();
     game.ionrift.resonance.SoundPackLoader = SoundPackLoader;
 
-    await Promise.allSettled([
-        SoundPackLoader.init(),
-        Promise.resolve().then(() => {
-            ctx.handler = new SoundHandler({
-                config: ctx.config,
-                resolver: ctx.resolver,
-                orchestrator: ctx.orchestrator,
-                manager: ctx.manager,
-                packLoader: SoundPackLoader
-            });
-        })
-    ]);
+    try {
+        await SoundPackLoader.init();
+    } catch (err) {
+        Logger.warn("startResonanceRuntime | SoundPackLoader.init failed:", err?.message ?? err);
+    }
+
+    ctx.handler = new SoundHandler({
+        config: ctx.config,
+        resolver: ctx.resolver,
+        orchestrator: ctx.orchestrator,
+        manager: ctx.manager,
+        packLoader: SoundPackLoader
+    });
 
     exposeResonanceApi(ctx);
     return ctx;

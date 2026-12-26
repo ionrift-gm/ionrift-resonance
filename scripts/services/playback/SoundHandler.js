@@ -41,9 +41,12 @@ export class SoundHandler {
         });
 
         Hooks.on("updateSetting", (setting) => {
-            if (setting.key === "ionrift-resonance.customSoundBindings" ||
-                setting.key === "ionrift-resonance.configOverrides" ||
-                setting.key === "ionrift-resonance.installedSoundPacks") {
+            if (setting.key === "ionrift-resonance.installedSoundPacks" ||
+                setting.key === "ionrift-library.overlayWorldState") {
+                void this.packLoader.recomputeActiveBindings?.();
+                this.loadConfig();
+            } else if (setting.key === "ionrift-resonance.customSoundBindings" ||
+                setting.key === "ionrift-resonance.configOverrides") {
                 this.loadConfig();
             }
             if (setting.key === "ionrift-resonance.orchestratorConfig") {
@@ -121,7 +124,10 @@ export class SoundHandler {
             if (checked.has(value)) continue;
             checked.add(value);
             if (value.startsWith("DAGGERHEART_") && !isDaggerheart) continue;
-            const resolved = lookup[value];
+            const raw = lookup[value];
+            const resolved = raw === "__MUTED__"
+                ? "__MUTED__"
+                : (this.resolver?.resolveKey ? this.resolver.resolveKey(value) : raw);
             if (!resolved || (Array.isArray(resolved) && resolved.length === 0)) {
                 if (value.startsWith("CORE_") || value.startsWith("PC_") || value.startsWith("DAGGERHEART_")) {
                     missing.push(value);

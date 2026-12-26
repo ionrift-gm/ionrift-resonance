@@ -25,23 +25,33 @@ export class SoundPackLoader {
 
         const overlayActive = this._getOverlayActiveMap();
 
-        const legacyDirs = await this._safeListDirectories(PACK_ROOT);
         const overlaySublayers = await this._listOverlaySublayers();
+        const legacyDirs = await this._safeListDirectories(PACK_ROOT);
 
-        // Overlay ids win on collision; load overlays before legacy.
-        overlaySublayers.sort();
-        await Promise.allSettled(overlaySublayers.map(sublayer =>
-            this._loadOverlayPack(sublayer, overlayActive).catch(err =>
-                Logger.warn(`SoundPackLoader | Failed to load overlay sublayer "${sublayer}":`, err.message)
-            )
+        // Fetch all packs concurrently without mutating _packs so network timing
+        // never dictates registration or override precedence.
+        const overlaySettled = await Promise.allSettled(overlaySublayers.map(sublayer =>
+            this._loadOverlayPack(sublayer, overlayActive).catch(err => {
+                Logger.warn(`SoundPackLoader | Failed to load overlay sublayer "${sublayer}":`, err.message);
+                return null;
+            })
         ));
 
-        legacyDirs.sort();
-        await Promise.allSettled(legacyDirs.map(dir =>
-            this._loadLegacyPack(dir).catch(err =>
-                Logger.warn(`SoundPackLoader | Failed to load pack "${dir}":`, err.message)
-            )
+        const legacySettled = await Promise.allSettled(legacyDirs.map(dir =>
+            this._loadLegacyPack(dir).catch(err => {
+                Logger.warn(`SoundPackLoader | Failed to load pack "${dir}":`, err.message);
+                return null;
+            })
         ));
+
+        const overlayEntries = overlaySettled
+            .filter(r => r.status === "fulfilled" && r.value)
+            .map(r => r.value);
+        const legacyEntries = legacySettled
+            .filter(r => r.status === "fulfilled" && r.value)
+            .map(r => r.value);
+
+        this._registerLoadedPacks(overlayEntries, legacyEntries);
 
         const enabledPacks = this._computeEnabledPackIds(overlayActive);
         this._rebuildMergedBindings(enabledPacks);
@@ -127,9 +137,22 @@ export class SoundPackLoader {
             return [];
         }
     }
+    static async recomputeActiveBindings() {
+        if (!this._loaded) return;
+        const overlayActive = this._getOverlayActiveMap();
+        const enabledPacks = this._computeEnabledPackIds(overlayActive);
+        this._rebuildMergedBindings(enabledPacks);
+        if (game.user?.isGM) {
+            await this._publishCachedBindings();
+        }
+    }
     static _getOverlayActiveMap() {
         try {
-            return getWorldSetting("overlayWorldState") ?? {};
+            const fromLibrary = game.ionrift?.library?.getWorldSetting?.("overlayWorldState");
+            if (fromLibrary && typeof fromLibrary === "object") return fromLibrary;
+            const fromSettings = game.settings?.get?.("ionrift-library", "overlayWorldState");
+            if (fromSettings && typeof fromSettings === "object") return fromSettings;
+            return {};
         } catch {
             return {};
         }
@@ -197,20 +220,79 @@ export class SoundPackLoader {
         }
         return enabled;
     }
+    static _getPackPrecedenceRank(entry) {
+        const sublayer = String(entry?.sublayer || "").toLowerCase();
+        const id = String(entry?.manifest?.id || "").toLowerCase();
+        const tier = String(entry?.manifest?.classification || entry?.manifest?.tier || "").toLowerCase();
+
+        if (sublayer === "incubation" || entry?.manifest?.incubation === true || tier === "incubation") {
+            return 70;
+        }
+        if (entry?.source === "overlay" && sublayer === "free") {
+            return 5;
+        }
+        if (sublayer === "core" || id === "ionrift-soundpack-core") {
+            return 10;
+        }
+        if (entry?.source === "legacy") {
+            return 60;
+        }
+        if (sublayer === "expanded" || id === "ionrift-soundpack-expanded" || tier === "follower") {
+            return 20;
+        }
+        if (sublayer === "premium" || sublayer === "acolyte" || tier === "premium" || tier === "acolyte") {
+            return 50;
+        }
+        if (sublayer === "subscriber" || sublayer === "initiate" || tier === "subscriber" || tier === "initiate") {
+            return 40;
+        }
+        return 30;
+    }
+    static _comparePackEntries(a, b) {
+        const rankDiff = this._getPackPrecedenceRank(a) - this._getPackPrecedenceRank(b);
+        if (rankDiff !== 0) return rankDiff;
+        const labelDiff = String(a?.sublayer ?? a?.dirName ?? "").localeCompare(String(b?.sublayer ?? b?.dirName ?? ""));
+        if (labelDiff !== 0) return labelDiff;
+        return String(a?.manifest?.id ?? "").localeCompare(String(b?.manifest?.id ?? ""));
+    }
+    static _registerLoadedPacks(overlayEntries, legacyEntries) {
+        const overlayById = new Map();
+        const sortedOverlays = [...overlayEntries].sort((a, b) => this._comparePackEntries(a, b));
+        for (const entry of sortedOverlays) {
+            const id = entry.manifest.id;
+            if (overlayById.has(id)) {
+                const previous = overlayById.get(id);
+                Logger.log(`SoundPackLoader | Overlay sublayer "${previous.sublayer}" shadowed by "${entry.sublayer}" for id "${id}".`);
+            }
+            overlayById.set(id, entry);
+        }
+
+        const legacyById = new Map();
+        const sortedLegacy = [...legacyEntries].sort((a, b) => this._comparePackEntries(a, b));
+        for (const entry of sortedLegacy) {
+            const id = entry.manifest.id;
+            const incumbent = overlayById.get(id) ?? legacyById.get(id);
+            if (incumbent) {
+                Logger.log(`SoundPackLoader | Legacy pack "${entry.dirName}" shadowed by ${incumbent.source} pack with same id "${id}".`);
+                continue;
+            }
+            legacyById.set(id, entry);
+        }
+
+        const combined = [...overlayById.values(), ...legacyById.values()]
+            .sort((a, b) => this._comparePackEntries(a, b));
+        for (const entry of combined) {
+            this._packs.set(entry.manifest.id, entry);
+        }
+    }
     static async _loadLegacyPack(dirName) {
         const basePath = `${PACK_ROOT}/${dirName}`;
         const { manifest, bindings } = await this._readPackFiles(basePath, dirName);
-
-        if (this._packs.has(manifest.id)) {
-            const incumbent = this._packs.get(manifest.id);
-            Logger.log(`SoundPackLoader | Legacy pack "${dirName}" shadowed by ${incumbent.source} pack with same id "${manifest.id}".`);
-            return;
-        }
-        this._packs.set(manifest.id, { manifest, bindings, source: "legacy", path: basePath });
+        return { manifest, bindings, source: "legacy", path: basePath, dirName };
     }
     static async _loadOverlayPack(sublayer, overlayActive) {
         if (sublayer === "incubation" && !(isFeatureFlagEnabled("PUZZLES_INCUBATION") || isFeatureFlagEnabled("DIRECTOR_INCUBATION"))) {
-            return;
+            return null;
         }
         const basePath = `${OVERLAY_ROOT}/${sublayer}`;
         const overlay = game.ionrift?.library?.overlay;
@@ -235,25 +317,25 @@ export class SoundPackLoader {
 
         if (!probeManifest) {
             Logger.log(`SoundPackLoader | Overlay sublayer "${sublayer}" has no pack manifest.json; skipping.`);
-            return;
+            return null;
         }
 
         const overlayId = overlayMeta?.overlayId ?? this._resolveOverlayId(sublayer, overlayActive);
         if (!overlayId) {
             Logger.log(`SoundPackLoader | Overlay sublayer "${sublayer}" has no overlay-manifest.json; skipping.`);
-            return;
+            return null;
         }
 
-        const { manifest, bindings } = await this._readPackFiles(basePath, sublayer);
+        const { manifest, bindings } = await this._readPackFiles(basePath, sublayer, probeManifest);
 
-        this._packs.set(manifest.id, {
+        return {
             manifest,
             bindings,
             source: "overlay",
             path: basePath,
             overlayId,
             sublayer
-        });
+        };
     }
     static _resolveOverlayId(sublayer, overlayActive) {
         const candidate = `resonance-${sublayer}-overlay`;
@@ -265,8 +347,8 @@ export class SoundPackLoader {
         }
         return candidate;
     }
-    static async _readPackFiles(basePath, label) {
-        const manifest = await this._fetchJson(`${basePath}/${MANIFEST_NAME}`);
+    static async _readPackFiles(basePath, label, prefetchedManifest = null) {
+        const manifest = prefetchedManifest ?? await this._fetchJson(`${basePath}/${MANIFEST_NAME}`);
         if (!manifest) throw new Error(`Missing or invalid ${MANIFEST_NAME}`);
         if (!manifest.id || typeof manifest.id !== "string") {
             throw new Error(`Manifest at "${label}" missing required "id" field`);
@@ -286,6 +368,19 @@ export class SoundPackLoader {
 
         const bindings = this._resolvePaths(rawBindings, basePath);
         return { manifest, bindings };
+    }
+    static _dedupeClipArray(entries) {
+        const seen = new Set();
+        const result = [];
+        for (const entry of entries) {
+            const key = (entry && typeof entry === "object" && typeof entry.id === "string")
+                ? entry.id
+                : JSON.stringify(entry);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            result.push(entry);
+        }
+        return result;
     }
     static _rebuildMergedBindings(enabledPacks) {
         const merged = {};
@@ -335,22 +430,23 @@ export class SoundPackLoader {
                 }
             }
 
+            const appendMode = entry.manifest?.mergeMode === "append";
             for (const [key, value] of Object.entries(entry.bindings)) {
-                if (!value) continue;
+                if (!value || (Array.isArray(value) && value.length === 0)) continue;
 
-                if (Array.isArray(value)) {
-                    if (!merged[key]) merged[key] = [];
-                    if (Array.isArray(merged[key])) {
-                        merged[key] = merged[key].concat(value);
-                    } else {
-                        merged[key] = [merged[key], ...value];
-                    }
-                } else if (typeof value === "object" && value.id) {
-                    if (Array.isArray(merged[key])) {
-                        merged[key].push(value);
+                if (appendMode) {
+                    const incoming = Array.isArray(value) ? value : [value];
+                    const existing = merged[key];
+                    if (existing) {
+                        const base = Array.isArray(existing) ? existing : [existing];
+                        merged[key] = this._dedupeClipArray(base.concat(incoming));
+                    } else if (Array.isArray(value)) {
+                        merged[key] = this._dedupeClipArray(incoming);
                     } else {
                         merged[key] = value;
                     }
+                } else if (Array.isArray(value)) {
+                    merged[key] = this._dedupeClipArray(value);
                 } else {
                     merged[key] = value;
                 }
