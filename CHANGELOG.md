@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.17.0] - 2026-12-27
+
+### Added
+- Dice So Nice synchronization so combat hit, miss, critical, and vocal cues wait for dice rolls to settle before playing.
+
+### Fixed
+- Installed sound packs now load and layer in a consistent priority order when multiple packs are active.
+
 ## [2.16.1] - 2026-12-20
 
 ### Fixed
