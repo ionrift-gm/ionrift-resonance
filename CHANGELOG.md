@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.17.2] - 2026-12-28
+
+### Fixed
+- Damage and death sounds now play when Midi-QOL has hit checking turned off.
+- Combat sounds now fall back to 5e rolls when Midi-QOL roll automation is disabled.
+
 ## [2.17.1] - 2026-12-28
 
 ### Fixed
