@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.17.1] - 2026-12-28
+
+### Fixed
+- Hurt and death sounds now trigger when applying 5e damage or lowering HP directly.
+- Rolling the same damage twice in a row no longer skips hit and hurt sounds without Midi-QOL.
+- Save spells keep their targets for hurt and death sounds after saving throws.
+- Per-item miss overrides and manual weapon category sounds now play reliably.
+
 ## [2.17.0] - 2026-12-27
 
 ### Added
