@@ -118,6 +118,62 @@ export class DnD5eAdapter extends SystemAdapter {
         return issues;
     }
 
+    _isMidiWorkflowActive() {
+        if (!game.modules?.get?.("midi-qol")?.active) return false;
+        try {
+            const enableWorkflow = game.settings?.get?.("midi-qol", "EnableWorkflow");
+            if (enableWorkflow === false) return false;
+            const replaceActivities = game.settings?.get?.("midi-qol", "ReplaceDefaultActivities");
+            if (replaceActivities === false) return false;
+        } catch {
+            // Unregistered settings in lightweight environments default to active workflow
+        }
+        return true;
+    }
+
+    _isMidiAutoCheckHitEnabled() {
+        try {
+            const cfg = globalThis.MidiQOL?.configSettings?.()
+                ?? globalThis.MidiQOL?.currentConfigSettings
+                ?? game.settings?.get?.("midi-qol", "ConfigSettings");
+            if (cfg && typeof cfg === "object" && "autoCheckHit" in cfg) {
+                return Boolean(cfg.autoCheckHit && cfg.autoCheckHit !== "none");
+            }
+        } catch {
+            // Ignore missing setting lookups
+        }
+        return true;
+    }
+
+    /**
+     * When Midi-QOL is installed with autoCheckHit === "none" (its out-of-the-box default),
+     * Midi-QOL leaves workflow.hitTargets empty even on landed strikes. Evaluate single-target
+     * AC directly so hits don't play false Miss stingers or skip damage vocals.
+     *
+     * @returns {"fumble"|"hit"|"miss"|"unknown"}
+     */
+    _evaluateUncheckedMidiOutcome(workflow) {
+        if (workflow?.isFumble) return "fumble";
+        if (workflow?.isCritical) return "hit";
+
+        const targets = workflow?.targets?.size
+            ? Array.from(workflow.targets)
+            : Array.from(globalThis.game?.user?.targets ?? []);
+        const total = workflow?.attackTotal ?? workflow?.attackRoll?.total ?? null;
+
+        if (targets.length === 1 && typeof total === "number" && Number.isFinite(total)) {
+            const tok = targets[0];
+            const hasTotalCover = tok?.actor?.statuses?.has?.("coverTotal") ?? false;
+            const rawAc = hasTotalCover
+                ? null
+                : (tok?.actor?.system?.attributes?.ac?.value ?? workflow?.attackRoll?.options?.target ?? null);
+            if (rawAc !== null && rawAc !== undefined && rawAc !== "" && typeof rawAc !== "boolean" && Number.isFinite(Number(rawAc))) {
+                return total < Number(rawAc) ? "miss" : "hit";
+            }
+        }
+        return "unknown";
+    }
+
     registerHooks() {
         Logger.log("DnD5e Adapter Active");
         ensureDiceSoNiceObserver();
@@ -126,7 +182,7 @@ export class DnD5eAdapter extends SystemAdapter {
         // dnd5e.postUseActivity fires AFTER confirmation dialog + activity processing
         Hooks.on("dnd5e.postUseActivity", (activity, config, results) => {
             const item = activity?.item;
-            if (!game.modules.get("midi-qol")?.active) {
+            if (!this._isMidiWorkflowActive()) {
                 this._traceNative("hook.postUseActivity", {
                     activity: this._summarizeActivity(activity),
                     item: this._summarizeItem(item),
@@ -155,49 +211,54 @@ export class DnD5eAdapter extends SystemAdapter {
 
         if (game.modules.get("midi-qol")?.active) {
             Logger.log("Hooking into Midi-QOL...");
-            Logger.info(`${DnD5eAdapter.NATIVE_TRACE_PREFIX} Midi-QOL active. Native trace OFF. Damage/attack use midi-qol hooks.`);
+            Logger.info(`${DnD5eAdapter.NATIVE_TRACE_PREFIX} Midi-QOL active. Workflow hooks bound (native V2 fallback armed if EnableWorkflow is off).`);
 
             // Phase 2: Result stinger fires after the attack roll resolves
             Hooks.on("midi-qol.AttackRollComplete", (workflow) => {
+                if (!this._isMidiWorkflowActive()) return;
                 this.handleAttackResult(workflow);
             });
 
             // Phase 3: Damage sounds fire after the damage roll
             Hooks.on("midi-qol.DamageRollComplete", (workflow) => {
+                if (!this._isMidiWorkflowActive()) return;
                 this.handleDamage(workflow);
             });
         } else {
             Logger.log("Midi-QOL inactive. Using native dnd5e hooks.");
             Logger.info(`${DnD5eAdapter.NATIVE_TRACE_PREFIX} Native combat trace ON. Filter console on "Native5e". Verbose logs: game.settings.set("ionrift-resonance", "debug", true)`);
-
-            // V2 Hooks
-            Hooks.on("dnd5e.rollAttackV2", (roll, data) => {
-                let item = data?.subject?.item ?? data?.subject ?? data?.item;
-                if (item?.item) item = item.item;
-                this._traceNative("hook.rollAttackV2", {
-                    item: this._summarizeItem(item),
-                    activity: this._summarizeActivity(data?.subject),
-                    rollCount: Array.isArray(roll) ? roll.length : (roll ? 1 : 0),
-                    firstRoll: this._summarizeRoll(Array.isArray(roll) ? roll[0] : roll),
-                    userTargetCount: game.user?.targets?.size ?? 0
-                });
-                this._cacheNativeAttackContext(item, data?.subject, { preserveSameActivityTargets: true });
-                this.handleNativeAttack(item, roll, data?.subject);
-            });
-
-            Hooks.on("dnd5e.rollDamageV2", (rolls, data) => {
-                const rollArray = Array.isArray(rolls) ? rolls : (rolls ? [rolls] : []);
-                this._traceNative("hook.rollDamageV2", {
-                    activity: this._summarizeActivity(data?.subject),
-                    item: this._summarizeItem(data?.subject?.item),
-                    rollCount: rollArray.length,
-                    rolls: rollArray.map(r => this._summarizeRoll(r)),
-                    userTargetCount: game.user?.targets?.size ?? 0,
-                    cachePresent: Boolean(this._cachedNativeAttackContext)
-                });
-                this.handleNativeDamage(rolls, data?.subject);
-            });
         }
+
+        // Native V2 hooks stay armed behind _isMidiWorkflowActive() so clients with
+        // Midi-QOL installed but EnableWorkflow / ReplaceDefaultActivities turned off still get full audio.
+        Hooks.on("dnd5e.rollAttackV2", (roll, data) => {
+            if (this._isMidiWorkflowActive()) return;
+            let item = data?.subject?.item ?? data?.subject ?? data?.item;
+            if (item?.item) item = item.item;
+            this._traceNative("hook.rollAttackV2", {
+                item: this._summarizeItem(item),
+                activity: this._summarizeActivity(data?.subject),
+                rollCount: Array.isArray(roll) ? roll.length : (roll ? 1 : 0),
+                firstRoll: this._summarizeRoll(Array.isArray(roll) ? roll[0] : roll),
+                userTargetCount: game.user?.targets?.size ?? 0
+            });
+            this._cacheNativeAttackContext(item, data?.subject, { preserveSameActivityTargets: true });
+            this.handleNativeAttack(item, roll, data?.subject);
+        });
+
+        Hooks.on("dnd5e.rollDamageV2", (rolls, data) => {
+            if (this._isMidiWorkflowActive()) return;
+            const rollArray = Array.isArray(rolls) ? rolls : (rolls ? [rolls] : []);
+            this._traceNative("hook.rollDamageV2", {
+                activity: this._summarizeActivity(data?.subject),
+                item: this._summarizeItem(data?.subject?.item),
+                rollCount: rollArray.length,
+                rolls: rollArray.map(r => this._summarizeRoll(r)),
+                userTargetCount: game.user?.targets?.size ?? 0,
+                cachePresent: Boolean(this._cachedNativeAttackContext)
+            });
+            this.handleNativeDamage(rolls, data?.subject);
+        });
     }
 
     // Phase 1: Weapon swing - fires BEFORE dice roll (the "ask")
@@ -314,7 +375,11 @@ export class DnD5eAdapter extends SystemAdapter {
         const missSubject = workflow.targets?.first?.() || null;
         const isFumble = Boolean(workflow.isFumble);
         const isCritical = Boolean(workflow.isCritical);
-        const hitCount = workflow.hitTargets?.size ?? 0;
+        const hitCount = (workflow.hitTargets?.size ?? 0) + (workflow.hitTargetsEC?.size ?? 0);
+        const autoCheckHit = this._isMidiAutoCheckHitEnabled();
+        const isKnownMiss = autoCheckHit
+            ? (hitCount === 0)
+            : (this._evaluateUncheckedMidiOutcome(workflow) === "miss");
         const critTargets = workflow.hitTargets?.size
             ? Array.from(workflow.hitTargets)
             : Array.from(workflow.targets ?? []);
@@ -344,7 +409,21 @@ export class DnD5eAdapter extends SystemAdapter {
                     this.playAt(missKey, missSubject, fumbleDelay);
                 }
             }, { settleGraceMs });
-        } else if (hitCount === 0) {
+        } else if (isCritical) {
+            // Nat 20: peek impact ETA without consuming so handleDamage still consumes it
+            const rawImpact = peekMaxImpact(critTargets);
+            const critOffset = orch?.getNamedOffset("CRIT_DECORATION_DELAY") ?? 300;
+            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
+                const { impactDelayMs } = composeImpactDelay({
+                    impactDelayMs: rawImpact.impactDelayMs,
+                    waitedMs,
+                    had3dDice,
+                    settleGraceMs: grace
+                });
+                this.play(SOUND_EVENTS.ROLL_CRIT, impactDelayMs);
+                this.play(SOUND_EVENTS.CRIT_DECORATION, critOffset + impactDelayMs);
+            }, { settleGraceMs });
+        } else if (isKnownMiss) {
             const rawImpact = consumeNextImpact(missSubject);
             const missOverride = this._getItemMissOverride(item);
             const missKey = this._getMissKey(item);
@@ -364,20 +443,6 @@ export class DnD5eAdapter extends SystemAdapter {
                     Logger.log(`DnD5e | Miss type: ${missKey}`);
                     this.playAt(missKey, missSubject, impactDelayMs);
                 }
-            }, { settleGraceMs });
-        } else if (isCritical) {
-            // Nat 20: peek impact ETA without consuming so handleDamage still consumes it
-            const rawImpact = peekMaxImpact(critTargets);
-            const critOffset = orch?.getNamedOffset("CRIT_DECORATION_DELAY") ?? 300;
-            waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
-                const { impactDelayMs } = composeImpactDelay({
-                    impactDelayMs: rawImpact.impactDelayMs,
-                    waitedMs,
-                    had3dDice,
-                    settleGraceMs: grace
-                });
-                this.play(SOUND_EVENTS.ROLL_CRIT, impactDelayMs);
-                this.play(SOUND_EVENTS.CRIT_DECORATION, critOffset + impactDelayMs);
             }, { settleGraceMs });
         }
         // Normal hits: damage hook handles CORE_HIT + pain/death
@@ -462,26 +527,49 @@ export class DnD5eAdapter extends SystemAdapter {
             ?? workflow.damageDetail?.reduce((sum, d) => sum + (d.damage || 0), 0)
             ?? 0;
 
+        if (workflow.isFumble) {
+            Logger.log("DnD5e | Fumble workflow - skipping damage sounds");
+            return;
+        }
+
         // AoE mitigation constants
         const MAX_TARGETS = 20;       // Hard cap - never process more than this
 
-        // Build complete target set: hitTargets (failed saves) + saves (made saves, half dmg)
+        // Build complete target set: hitTargets (failed saves) + hitTargetsEC + saves (made saves, half dmg)
         // For save-based AoE, workflow.targets has the full scope
         const targetSet = new Set();
         if (workflow.hitTargets) for (const t of workflow.hitTargets) targetSet.add(t);
+        if (workflow.hitTargetsEC) for (const t of workflow.hitTargetsEC) targetSet.add(t);
         if (workflow.saves) for (const t of workflow.saves) targetSet.add(t);
 
-        // Use workflow.targets (full AoE scope) for threshold detection if available
-        const scopeSize = workflow.targets?.size ?? targetSet.size;
-        const allTargets = [...targetSet].slice(0, MAX_TARGETS);
+        const autoCheckHit = this._isMidiAutoCheckHitEnabled();
+        const workflowTargetCount = workflow.targets?.size ?? 0;
 
-        // Guard: if nobody was actually hit and nobody needs to save, skip damage sounds entirely.
-        // This prevents hit impacts from playing on a fumble/miss when auto-roll damage is on.
-        if (allTargets.length === 0 && (!workflow.hitTargets || workflow.hitTargets.size === 0)
-            && (!workflow.saves || workflow.saves.size === 0)) {
-            Logger.log(`DnD5e | No hit targets and no saves - skipping damage sounds (miss/fumble)`);
-            return;
+        if (targetSet.size === 0) {
+            if (autoCheckHit) {
+                // Midi-QOL checked hits against targeted creature(s) and nobody was hit -> suppress damage audio
+                if (workflowTargetCount > 0) {
+                    Logger.log("DnD5e | No hit targets and no saves - skipping damage sounds (miss/fumble)");
+                    return;
+                }
+                // Nobody was targeted on the roll -> fall through with allTargets=[] for generic CORE_HIT
+            } else {
+                // Unconfigured Midi-QOL (autoCheckHit === "none") never populates hitTargets on weapon attacks
+                const uncheckedOutcome = this._evaluateUncheckedMidiOutcome(workflow);
+                if (uncheckedOutcome === "miss") {
+                    Logger.log("DnD5e | Unconfigured Midi-QOL attack missed target AC - skipping damage sounds");
+                    return;
+                }
+                const fallbackTargets = workflowTargetCount > 0
+                    ? workflow.targets
+                    : (globalThis.game?.user?.targets ?? []);
+                for (const t of fallbackTargets) targetSet.add(t);
+            }
         }
+
+        // Use workflow.targets (full AoE scope) for threshold detection if available
+        const scopeSize = workflowTargetCount || targetSet.size;
+        const allTargets = [...targetSet].slice(0, MAX_TARGETS);
 
         this._processDamageTargets(allTargets, totalDamage, item, scopeSize, "DnD5e");
     }
