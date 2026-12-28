@@ -90,11 +90,11 @@ export class SoundHandler {
     async runStartupChecks() {
         await new Promise(resolve => setTimeout(resolve, 1000));
         try {
-            const { SoundSystemValidator } = await import("../../diagnostics/SoundSystemValidator.js");
-            if (!game.ionrift.library?.RuntimeValidator) {
+            if (!game.ionrift?.library?.RuntimeValidator) {
                 Logger.warn("RuntimeValidator not found in ionrift-library. Skipping checks.");
                 return;
             }
+            const { SoundSystemValidator } = await import("../../diagnostics/SoundSystemValidator.js");
             const validator = new SoundSystemValidator(this);
             await validator.run();
         } catch (err) {

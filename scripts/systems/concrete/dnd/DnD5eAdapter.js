@@ -132,8 +132,25 @@ export class DnD5eAdapter extends SystemAdapter {
                     item: this._summarizeItem(item),
                     userTargetCount: game.user?.targets?.size ?? 0
                 });
+                this._cacheNativeAttackContext(item, activity);
             }
             if (item) this.handleWeaponSound(item, activity);
+        });
+
+        // Post-application HP damage fallback: covers untargeted rolls + chat-card Apply,
+        // Token HUD HP edits, Actor Sheet HP edits to 0, and environmental/trap damage.
+        // Roll-triggered vocals record a per-actor credit so targeted rolls never double-fire.
+        Hooks.on("dnd5e.preApplyDamage", (actor, amount) => {
+            this._stashPreApplyDamageContext(actor, amount);
+        });
+        Hooks.on("dnd5e.damageActor", (actor, changes) => {
+            if (!game.user?.isGM) return;
+            const loss = -(changes?.total ?? 0);
+            this._handleAppliedActorDamage(actor, loss, "dnd5e.damageActor");
+        });
+        Hooks.on("dnd5e.applyDamage", (actor, amount) => {
+            if (!game.user?.isGM) return;
+            this._handleAppliedActorDamage(actor, amount, "dnd5e.applyDamage");
         });
 
         if (game.modules.get("midi-qol")?.active) {
@@ -164,7 +181,7 @@ export class DnD5eAdapter extends SystemAdapter {
                     firstRoll: this._summarizeRoll(Array.isArray(roll) ? roll[0] : roll),
                     userTargetCount: game.user?.targets?.size ?? 0
                 });
-                this._cacheNativeAttackContext(item, data?.subject);
+                this._cacheNativeAttackContext(item, data?.subject, { preserveSameActivityTargets: true });
                 this.handleNativeAttack(item, roll, data?.subject);
             });
 
@@ -529,6 +546,7 @@ export class DnD5eAdapter extends SystemAdapter {
             for (const token of allTargets) {
                 const actor = token.actor;
                 if (!actor) continue;
+                this._recordRollVocalCredit(actor);
                 vocalCandidates.push({ actor, ...this._assessDamageTarget(actor, totalDamage) });
             }
             const firstTarget = allTargets[0];
@@ -587,6 +605,7 @@ export class DnD5eAdapter extends SystemAdapter {
                 });
             }
 
+            this._recordRollVocalCredit(actor);
             preparedTargets.push({ token, actor, ...assessment, rawImpact: consumeNextImpact(token) });
         }
 
@@ -607,6 +626,117 @@ export class DnD5eAdapter extends SystemAdapter {
                 this._playVocalForTarget(entry.actor, entry.isPC, entry.isDead, vocalDelay, trace);
             }
         }, { settleGraceMs });
+    }
+
+    _actorVocalKey(actor) {
+        return actor?.uuid ?? actor?.id ?? null;
+    }
+
+    _recordRollVocalCredit(actor, ttlMs = 30000) {
+        const key = this._actorVocalKey(actor);
+        if (!key) return;
+        this._rollVocalCredits ??= new Map();
+        const now = Date.now();
+        const active = (this._rollVocalCredits.get(key) ?? []).filter((exp) => exp > now);
+        active.push(now + ttlMs);
+        this._rollVocalCredits.set(key, active);
+    }
+
+    _consumeRollVocalCredit(actor) {
+        const key = this._actorVocalKey(actor);
+        if (!key || !this._rollVocalCredits?.has(key)) return false;
+        const now = Date.now();
+        const active = (this._rollVocalCredits.get(key) ?? []).filter((exp) => exp > now);
+        if (active.length === 0) {
+            this._rollVocalCredits.delete(key);
+            return false;
+        }
+        active.shift();
+        if (active.length > 0) this._rollVocalCredits.set(key, active);
+        else this._rollVocalCredits.delete(key);
+        return true;
+    }
+
+    _stashPreApplyDamageContext(actor, amount) {
+        const numericAmount = Number(amount);
+        if (!actor || !Number.isFinite(numericAmount) || numericAmount <= 0) return;
+        const key = this._actorVocalKey(actor);
+        if (!key) return;
+        this._preApplySnapshot ??= new Map();
+        this._preApplySnapshot.set(key, {
+            oldHp: actor.system?.attributes?.hp?.value ?? 0,
+            amount: numericAmount,
+            handled: false,
+            at: Date.now()
+        });
+    }
+
+    _handleAppliedActorDamage(actor, amount, source) {
+        const numericAmount = Number(amount);
+        if (!actor || !Number.isFinite(numericAmount) || numericAmount <= 0) return;
+
+        const key = this._actorVocalKey(actor);
+        const now = Date.now();
+        const snap = key ? this._preApplySnapshot?.get(key) : null;
+        const freshSnap = snap && (now - snap.at) < 5000 ? snap : null;
+
+        // Actor5e.applyDamage triggers dnd5e.damageActor (inside this.update) and then
+        // dnd5e.applyDamage right afterwards. Handle once per application.
+        if (source === "dnd5e.applyDamage" && freshSnap?.handled) {
+            this._preApplySnapshot.delete(key);
+            return;
+        }
+        if (freshSnap) {
+            freshSnap.handled = true;
+            if (source === "dnd5e.applyDamage") {
+                this._preApplySnapshot.delete(key);
+            }
+        }
+
+        const trace = !game.modules.get("midi-qol")?.active;
+
+        if (this._consumeRollVocalCredit(actor)) {
+            if (trace) {
+                this._traceNative("damage.appliedSkip", {
+                    actor: actor.name,
+                    amount: numericAmount,
+                    source,
+                    reason: "vocal already triggered on targeted damage roll"
+                });
+            }
+            return;
+        }
+
+        const hp = actor.system?.attributes?.hp;
+        const isPC = actor.type === "character";
+        const currentHp = hp?.value ?? 0;
+        const maxHp = hp?.max ?? 1;
+
+        let isDead;
+        if (isPC) {
+            if (freshSnap) {
+                const estimatedHp = freshSnap.oldHp - freshSnap.amount;
+                const overflow = Math.abs(Math.min(0, estimatedHp));
+                isDead = overflow >= maxHp;
+            } else {
+                isDead = false;
+            }
+        } else {
+            isDead = currentHp <= 0;
+        }
+
+        if (trace) {
+            this._traceNative("damage.appliedVocal", {
+                actor: actor.name,
+                source,
+                amount: numericAmount,
+                currentHp,
+                maxHp,
+                isPC,
+                isDead
+            });
+        }
+        this._playVocalForTarget(actor, isPC, isDead, 0, trace);
     }
 
     _assessDamageTarget(actor, totalDamage) {
@@ -769,12 +899,26 @@ export class DnD5eAdapter extends SystemAdapter {
         const orch = this.handler?.orchestrator;
         const settleGraceMs = orch?.getNamedOffset?.("DICE_SETTLE_GRACE") ?? 100;
         const nativeTargets = Array.from(globalThis.game?.user?.targets ?? []);
+        const missSubject = nativeTargets[0] ?? this._getNativeTargets(item, activity, false)[0] ?? null;
+        const missOverride = this._getItemMissOverride(item);
+        const missKey = this._getMissKey(item);
+        const emitNativeMiss = (delay, reason) => {
+            const origin = originFromToken(missSubject) || originFromActor(missSubject);
+            if (missOverride === null) {
+                this._traceNative("attack.missMuted", { item: item.name, reason });
+                Logger.log(`DnD5e Native | Miss muted for ${item.name} (${reason})`);
+            } else if (missOverride) {
+                Logger.log(`DnD5e Native | Miss item override: ${missOverride}`);
+                this._playTraced(missOverride, { delay, origin, spatialKey: missKey }, `${reason}-override`);
+            } else {
+                this._playTraced(missKey, { delay, origin }, reason);
+            }
+        };
 
         if (isFumble) {
             this._traceNative("attack.outcome", "fumble -> ROLL_FUMBLE + miss");
             Logger.log("DnD5e Native | Fumble! Playing fumble + miss stingers");
             const rawImpact = consumeMaxImpact(nativeTargets);
-            const missKey = this._getMissKey(item);
             const fumbleDelayBase = orch?.getNamedOffset("FUMBLE_MISS_DELAY") ?? 200;
             waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
                 const { impactDelayMs } = composeImpactDelay({
@@ -786,7 +930,7 @@ export class DnD5eAdapter extends SystemAdapter {
                 const fumbleStart = had3dDice ? grace : 0;
                 this._playTraced(SOUND_EVENTS.ROLL_FUMBLE, fumbleStart, "attack-fumble");
                 const fumbleDelay = Math.max(fumbleStart + fumbleDelayBase, impactDelayMs);
-                this._playTraced(missKey, fumbleDelay, "attack-fumble-miss");
+                emitNativeMiss(fumbleDelay, "attack-fumble-miss");
             }, { settleGraceMs });
             return;
         }
@@ -818,7 +962,6 @@ export class DnD5eAdapter extends SystemAdapter {
         const isMiss = total < target;
         if (isMiss) {
             const rawImpact = consumeMaxImpact(nativeTargets);
-            const missKey = this._getMissKey(item);
             waitFor3dDiceSettle(({ waitedMs, had3dDice, settleGraceMs: grace }) => {
                 const { impactDelayMs } = composeImpactDelay({
                     impactDelayMs: rawImpact.impactDelayMs,
@@ -826,9 +969,9 @@ export class DnD5eAdapter extends SystemAdapter {
                     had3dDice,
                     settleGraceMs: grace
                 });
-                this._traceNative("attack.outcome", { result: "miss", missKey, total, targetAc: target, impactDelayMs });
-                Logger.log(`DnD5e Native | Miss (${total} < AC ${target}) - playing ${missKey}`);
-                this._playTraced(missKey, impactDelayMs, "attack-miss");
+                this._traceNative("attack.outcome", { result: "miss", missKey, missOverride: missOverride ?? null, total, targetAc: target, impactDelayMs });
+                Logger.log(`DnD5e Native | Miss (${total} < AC ${target}) - playing ${missOverride || missKey}`);
+                emitNativeMiss(impactDelayMs, "attack-miss");
             }, { settleGraceMs });
         } else {
             this._traceNative("attack.outcome", { result: "hit", total, targetAc: target, note: "impact deferred to rollDamageV2" });
@@ -860,13 +1003,23 @@ export class DnD5eAdapter extends SystemAdapter {
         const item = activity?.item ?? null;
         const totalDamage = rollArray.reduce((sum, roll) => sum + Math.max(0, roll.total ?? 0), 0);
 
+        const now = Date.now();
         const sig = `${item?.id ?? "unknown"}:${totalDamage}:${rollArray.map(r => r.formula).join("|")}`;
-        if (sig && this._lastNativeDamageSig === sig) {
+        const isSameRollRef = Boolean(rollArray[0] && this._lastNativeDamageRollRef === rollArray[0]);
+        const isSameTickSig = Boolean(
+            sig
+            && this._lastNativeDamageSig === sig
+            && typeof this._lastNativeDamageAt === "number"
+            && (now - this._lastNativeDamageAt) < 200
+        );
+        if (isSameRollRef || isSameTickSig) {
             this._traceNative("damage.skip", { reason: "duplicate signature", sig });
             Logger.log(`DnD5e Native | Duplicate damage roll ${sig}, skipping`);
             return;
         }
+        this._lastNativeDamageRollRef = rollArray[0];
         this._lastNativeDamageSig = sig;
+        this._lastNativeDamageAt = now;
 
         this._traceNative("damage.start", {
             item: this._summarizeItem(item),

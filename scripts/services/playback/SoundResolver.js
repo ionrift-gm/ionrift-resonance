@@ -244,12 +244,18 @@ export class SoundResolver {
         // Module cues are their own events. An empty slot stays silent.
         if (specificKey.startsWith("DIRECTOR_") || specificKey.startsWith("RESPITE_") || specificKey.startsWith("QUIZ_") || specificKey.startsWith("CURSEWRIGHT_") || specificKey.startsWith("LUMINANCE_") || specificKey.startsWith("TRIPWIRE_") || specificKey.startsWith("WATERLINE_") || specificKey.startsWith("QOL_") || specificKey.startsWith("VOICE_") || specificKey.startsWith("PUZZLE_")) return null;
 
+        // Sub-variant swing keys step through their parent weapon slot before generic melee/ranged
+        if (specificKey === "ATTACK_SWORD_SLASH") return SOUND_EVENTS.ATTACK_SWORD;
+        if (specificKey === "ATTACK_BLUDGEON_SWING") return SOUND_EVENTS.ATTACK_BLUDGEON;
+        if (specificKey === "ATTACK_DAGGER_SLASH") return SOUND_EVENTS.ATTACK_DAGGER;
+        if (specificKey === "ATTACK_BOW_FIRE") return SOUND_EVENTS.ATTACK_BOW;
+
         // Core Groups - named intermediates now exposed as ASK_GENERIC_MELEE/RANGED constants.
         // Chain still terminates at CORE_WHOOSH until default preset binds MELEE/RANGED directly.
         // @v4: when preset migrates, remove the CORE_WHOOSH step here.
-        if (["ATTACK_SWORD", "ATTACK_DAGGER", "ATTACK_AXE", "ATTACK_MACE", "ATTACK_BLUDGEON", "ATTACK_CLAW", "ATTACK_BITE", "ATTACK_SLAM", "ATTACK_SWORD_SLASH", "ATTACK_BLUDGEON_SWING", "ATTACK_DAGGER_SLASH"].includes(specificKey)) return SOUND_EVENTS.ASK_GENERIC_MELEE;
+        if (["ATTACK_SWORD", "ATTACK_DAGGER", "ATTACK_AXE", "ATTACK_MACE", "ATTACK_BLUDGEON", "ATTACK_CLAW", "ATTACK_BITE", "ATTACK_SLAM"].includes(specificKey)) return SOUND_EVENTS.ASK_GENERIC_MELEE;
 
-        if (["ATTACK_BOW", "ATTACK_CROSSBOW", "ATTACK_SLING", "ATTACK_JAVELIN", "ATTACK_THROWN", "ATTACK_BOW_FIRE"].includes(specificKey)) return SOUND_EVENTS.ASK_GENERIC_RANGED;
+        if (["ATTACK_BOW", "ATTACK_CROSSBOW", "ATTACK_SLING", "ATTACK_JAVELIN", "ATTACK_THROWN"].includes(specificKey)) return SOUND_EVENTS.ASK_GENERIC_RANGED;
 
         // MELEE/RANGED still fall to CORE_WHOOSH - @v4: remove when preset data is migrated
         if (specificKey === "CORE_MELEE" || specificKey === "CORE_RANGED") return SOUND_EVENTS.WHOOSH;

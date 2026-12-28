@@ -5,10 +5,26 @@
 
 import { Logger } from "../../../utils/Logger.js";
 
+function isNumericValue(val) {
+    if (typeof Number.isNumeric === "function") return Number.isNumeric(val);
+    if (val === null || val === undefined || val === "" || typeof val === "boolean") return false;
+    return Number.isFinite(Number(val));
+}
+
 export const dnd5eNativeTargetResolverMethods = {
 
-    _cacheNativeAttackContext(item, activity) {
+    _cacheNativeAttackContext(item, activity, { preserveSameActivityTargets = false } = {}) {
         const targets = game.user?.targets?.size ? [...game.user.targets] : [];
+        if (
+            preserveSameActivityTargets
+            && targets.length === 0
+            && activity?.uuid
+            && this._cachedNativeAttackContext?.activityUuid === activity.uuid
+            && (this._cachedNativeAttackContext.targets?.length || this._cachedNativeAttackContext.descriptors?.length)
+        ) {
+            return;
+        }
+
         const descriptors = this._buildTargetDescriptors(targets);
 
         this._cachedNativeAttackContext = {
@@ -41,13 +57,13 @@ export const dnd5eNativeTargetResolverMethods = {
     },
 
     _resolveNativeAttackAc(roll) {
-        if (Number.isNumeric(roll?.options?.target)) {
+        if (isNumericValue(roll?.options?.target)) {
             this._traceNative("attack.acSource", { source: "roll.options.target", ac: roll.options.target });
             return roll.options.target;
         }
 
         const ctx = this._cachedNativeAttackContext;
-        if (ctx?.descriptors?.length === 1 && Number.isNumeric(ctx.descriptors[0].ac)) {
+        if (ctx?.descriptors?.length === 1 && isNumericValue(ctx.descriptors[0].ac)) {
             this._traceNative("attack.acSource", { source: "cached descriptor", ac: ctx.descriptors[0].ac, name: ctx.descriptors[0].name });
             return ctx.descriptors[0].ac;
         }
@@ -55,7 +71,7 @@ export const dnd5eNativeTargetResolverMethods = {
         const userTargets = game.user?.targets;
         if (userTargets?.size === 1) {
             const ac = userTargets.first().actor?.system?.attributes?.ac?.value;
-            if (Number.isNumeric(ac)) {
+            if (isNumericValue(ac)) {
                 this._traceNative("attack.acSource", { source: "live user.targets", ac, target: this._summarizeToken(userTargets.first()) });
                 return ac;
             }
@@ -131,36 +147,48 @@ export const dnd5eNativeTargetResolverMethods = {
     },
 
     _resolveTargetsFromAttackMessage(activityUuid, trace = false) {
+        const recent = game.messages?.contents?.slice?.(-30)?.reverse?.() ?? [];
         if (!activityUuid) {
+            const latest = recent[0];
+            const dnd5e = latest?.flags?.dnd5e;
+            if (dnd5e?.roll?.type === "damage" && Array.isArray(dnd5e.targets) && dnd5e.targets.length > 0) {
+                return this._tokensFromDescriptors(dnd5e.targets, trace);
+            }
             if (trace) this._traceNative("targets.messageMiss", "no activity UUID for message lookup");
             return [];
         }
 
-        const recent = game.messages.contents.slice(-30).reverse();
-        const attackMessages = recent.filter(msg => msg.flags?.dnd5e?.roll?.type === "attack");
+        const candidateMessages = recent.filter((msg) => {
+            const dnd5e = msg?.flags?.dnd5e;
+            return dnd5e?.roll?.type === "attack"
+                || dnd5e?.roll?.type === "damage"
+                || dnd5e?.messageType === "usage";
+        });
         if (trace) {
             this._traceNative("targets.messageScan", {
                 activityUuid,
                 recentMessageCount: recent.length,
-                attackMessageCount: attackMessages.length,
-                attackActivityUuids: attackMessages.map(m => m.flags?.dnd5e?.activity?.uuid ?? null)
+                candidateMessageCount: candidateMessages.length,
+                candidateActivityUuids: candidateMessages.map(m => m.flags?.dnd5e?.activity?.uuid ?? null)
             });
         }
 
-        for (const msg of recent) {
+        for (const msg of candidateMessages) {
             const dnd5e = msg.flags?.dnd5e;
-            if (dnd5e?.roll?.type !== "attack") continue;
             if (dnd5e?.activity?.uuid !== activityUuid) continue;
+            if (!Array.isArray(dnd5e?.targets) || dnd5e.targets.length === 0) continue;
             if (trace) {
                 this._traceNative("targets.messageHit", {
                     messageId: msg.id,
-                    targetDescriptors: dnd5e.targets ?? []
+                    messageType: dnd5e.messageType ?? null,
+                    rollType: dnd5e.roll?.type ?? null,
+                    targetDescriptors: dnd5e.targets
                 });
             }
-            return this._tokensFromDescriptors(dnd5e.targets ?? [], trace);
+            return this._tokensFromDescriptors(dnd5e.targets, trace);
         }
 
-        if (trace) this._traceNative("targets.messageMiss", "no attack message matched activity UUID");
+        if (trace) this._traceNative("targets.messageMiss", "no activity message with targets matched activity UUID");
         return [];
     },
 
