@@ -241,8 +241,11 @@ export class SoundResolver {
         if (specificKey.startsWith("DIRECTOR_REVEAL_") && specificKey !== "DIRECTOR_REVEAL_GENERIC") {
             return "DIRECTOR_REVEAL_GENERIC";
         }
+        // Curio Feminine revelry belch falls back to Default/Masculine belch, and Tavern coin falls back to Merchant till when unbound
+        if (specificKey === "CURIO_REVEL_BELCH_FEMININE") return "CURIO_REVEL_BELCH";
+        if (specificKey === "CURIO_COIN_SALE") return "CURIO_TILL_SALE";
         // Module cues are their own events. An empty slot stays silent.
-        if (specificKey.startsWith("DIRECTOR_") || specificKey.startsWith("RESPITE_") || specificKey.startsWith("QUIZ_") || specificKey.startsWith("CURSEWRIGHT_") || specificKey.startsWith("LUMINANCE_") || specificKey.startsWith("TRIPWIRE_") || specificKey.startsWith("WATERLINE_") || specificKey.startsWith("QOL_") || specificKey.startsWith("VOICE_") || specificKey.startsWith("PUZZLE_")) return null;
+        if (specificKey.startsWith("DIRECTOR_") || specificKey.startsWith("RESPITE_") || specificKey.startsWith("QUIZ_") || specificKey.startsWith("CURSEWRIGHT_") || specificKey.startsWith("LUMINANCE_") || specificKey.startsWith("TRIPWIRE_") || specificKey.startsWith("WATERLINE_") || specificKey.startsWith("QOL_") || specificKey.startsWith("VOICE_") || specificKey.startsWith("PUZZLE_") || specificKey.startsWith("CURIO_")) return null;
 
         // Sub-variant swing keys step through their parent weapon slot before generic melee/ranged
         if (specificKey === "ATTACK_SWORD_SLASH") return SOUND_EVENTS.ATTACK_SWORD;

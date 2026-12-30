@@ -210,7 +210,7 @@ export class SoundPackLoader {
         for (const [, entry] of this._packs) {
             const id = entry.manifest.id;
             const isIncubationPack = entry.sublayer === "incubation" || entry.manifest?.incubation === true || String(entry.manifest?.tier || "").toLowerCase() === "incubation";
-            if (isIncubationPack && !(isFeatureFlagEnabled("PUZZLES_INCUBATION") || isFeatureFlagEnabled("DIRECTOR_INCUBATION"))) continue;
+            if (isIncubationPack && !(isFeatureFlagEnabled("PUZZLES_INCUBATION") || isFeatureFlagEnabled("DIRECTOR_INCUBATION") || isFeatureFlagEnabled("CURIO_INCUBATION"))) continue;
             if (entry.source === "overlay") {
                 const state = overlayActive[entry.overlayId];
                 if (state?.active !== false) enabled.add(id);
@@ -291,7 +291,7 @@ export class SoundPackLoader {
         return { manifest, bindings, source: "legacy", path: basePath, dirName };
     }
     static async _loadOverlayPack(sublayer, overlayActive) {
-        if (sublayer === "incubation" && !(isFeatureFlagEnabled("PUZZLES_INCUBATION") || isFeatureFlagEnabled("DIRECTOR_INCUBATION"))) {
+        if (sublayer === "incubation" && !(isFeatureFlagEnabled("PUZZLES_INCUBATION") || isFeatureFlagEnabled("DIRECTOR_INCUBATION") || isFeatureFlagEnabled("CURIO_INCUBATION"))) {
             return null;
         }
         const basePath = `${OVERLAY_ROOT}/${sublayer}`;

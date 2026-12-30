@@ -784,6 +784,32 @@ export function buildIntegrationTaxonomies() {
         }
     ];
 
+    const curioTaxonomy = [
+        {
+            label: game.i18n.localize("ionrift-resonance.taxonomy.groupCurioCommerce.label"),
+            description: game.i18n.localize("ionrift-resonance.taxonomy.groupCurioCommerce.description"),
+            children: [
+                { id: "CURIO_TILL_SALE", label: game.i18n.localize("ionrift-resonance.taxonomy.curioTillSale.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioTillSale.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioTillSale.description") },
+                { id: "CURIO_COIN_SALE", label: game.i18n.localize("ionrift-resonance.taxonomy.curioCoinSale.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioCoinSale.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioCoinSale.description") },
+                { id: "CURIO_TAB_TALLY", label: game.i18n.localize("ionrift-resonance.taxonomy.curioTabTally.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioTabTally.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioTabTally.description") }
+            ]
+        },
+        {
+            label: game.i18n.localize("ionrift-resonance.taxonomy.groupCurioRevelry.label"),
+            description: game.i18n.localize("ionrift-resonance.taxonomy.groupCurioRevelry.description"),
+            children: [
+                { id: "CURIO_DRINK_POUR", label: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkPour.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkPour.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkPour.description") },
+                { id: "CURIO_DRINK_SIP", label: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkSip.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkSip.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkSip.description") },
+                { id: "CURIO_DRINK_GULP", label: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkGulp.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkGulp.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkGulp.description") },
+                { id: "CURIO_DRINK_SPILL", label: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkSpill.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkSpill.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioDrinkSpill.description") },
+                { id: "CURIO_REVEL_HICCUP", label: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelHiccup.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelHiccup.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelHiccup.description") },
+                { id: "CURIO_REVEL_BELCH", label: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelBelch.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelBelch.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelBelch.description") },
+                { id: "CURIO_REVEL_BELCH_FEMININE", label: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelBelchFeminine.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelBelchFeminine.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelBelchFeminine.description") },
+                { id: "CURIO_REVEL_PURGE", label: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelPurge.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelPurge.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.curioRevelPurge.description") }
+            ]
+        }
+    ];
+
     const { integrations, visibleEntries } = evaluateIntegrations();
 
     return {
@@ -797,6 +823,7 @@ export function buildIntegrationTaxonomies() {
         qolTaxonomy,
         puzzlesTaxonomy,
         directorTaxonomy,
+        curioTaxonomy,
         taxonomiesById: {
             quizNight: quizNightTaxonomy,
             respite: respiteTaxonomy,
@@ -806,7 +833,8 @@ export function buildIntegrationTaxonomies() {
             luminance: luminanceTaxonomy,
             qol: qolTaxonomy,
             puzzles: puzzlesTaxonomy,
-            director: directorTaxonomy
+            director: directorTaxonomy,
+            curio: curioTaxonomy
         },
         integrations,
         visibleEntries

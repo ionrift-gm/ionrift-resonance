@@ -8,7 +8,8 @@ export const FEATURE_FLAGS = {
     LUMINANCE_INCUBATION: false,
     QOL_INCUBATION: false,
     PUZZLES_INCUBATION: false,
-    DIRECTOR_INCUBATION: false
+    DIRECTOR_INCUBATION: false,
+    CURIO_INCUBATION: false
 };
 
 /**
@@ -20,7 +21,8 @@ const DEVTOOLS_INCUBATION_FLAGS = new Set([
     "LUMINANCE_INCUBATION",
     "QOL_INCUBATION",
     "PUZZLES_INCUBATION",
-    "DIRECTOR_INCUBATION"
+    "DIRECTOR_INCUBATION",
+    "CURIO_INCUBATION"
 ]);
 
 const INCUBATION_FLAG_MODULES = {
@@ -28,7 +30,8 @@ const INCUBATION_FLAG_MODULES = {
     LUMINANCE_INCUBATION: ["ionrift-luminance"],
     QOL_INCUBATION: ["ionrift-qol", "ionrift-director"],
     PUZZLES_INCUBATION: ["ionrift-puzzles"],
-    DIRECTOR_INCUBATION: ["ionrift-director"]
+    DIRECTOR_INCUBATION: ["ionrift-director"],
+    CURIO_INCUBATION: ["ionrift-curio"]
 };
 
 /**

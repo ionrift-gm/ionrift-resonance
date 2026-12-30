@@ -298,7 +298,8 @@ export class SoundConfigApp extends FormApplication {
                 sharedMonsterVoices: FEATURE_SHARED_MONSTER_VOICES,
                 spellVocalLayer: isFeatureFlagEnabled("SPELL_VOCAL_LAYER"),
                 puzzlesIncubation: Boolean(integrations.puzzles?.visible),
-                directorIncubation: Boolean(integrations.director?.visible)
+                directorIncubation: Boolean(integrations.director?.visible),
+                curioIncubation: Boolean(integrations.curio?.visible)
             },
             integrations,
             integrationTabs,
@@ -372,6 +373,11 @@ export class SoundConfigApp extends FormApplication {
                     label: game.i18n.localize("ionrift-resonance.config.integration.tabDirector"),
                     active: false,
                     paramounts: rootsById.director || []
+                },
+                curio: {
+                    label: game.i18n.localize("ionrift-resonance.config.integration.tabCurio"),
+                    active: false,
+                    paramounts: rootsById.curio || []
                 },
                 auditor: {
                     label: game.i18n.localize("ionrift-resonance.config.tabSoundAuditor"),

@@ -17,9 +17,26 @@ import { WATERLINE_EVENTS } from "./waterline.js";
 import { PUZZLES_EVENTS } from "./puzzles.js";
 import { QOL_EVENTS } from "./qol.js";
 import { DIRECTOR_EVENTS } from "./director.js";
+import { CURIO_EVENTS } from "./curio.js";
 
 const RESPITE_ORIGIN = new Set(["RESPITE_FIRE_LIT", "RESPITE_CAMPFIRE"]);
 const RESPITE_GLOBAL = new Set(["RESPITE_SLEEP_STARTED", "RESPITE_RESOLUTION"]);
+
+const CURIO_ORIGIN = new Set([
+    "CURIO_DRINK_SIP",
+    "CURIO_DRINK_GULP",
+    "CURIO_DRINK_SPILL",
+    "CURIO_REVEL_HICCUP",
+    "CURIO_REVEL_BELCH",
+    "CURIO_REVEL_BELCH_FEMININE",
+    "CURIO_REVEL_PURGE"
+]);
+const CURIO_GLOBAL = new Set([
+    "CURIO_TILL_SALE",
+    "CURIO_COIN_SALE",
+    "CURIO_TAB_TALLY",
+    "CURIO_DRINK_POUR"
+]);
 
 const ORIGIN_GROUPS = [
     WEAPON_EVENTS,
@@ -58,6 +75,8 @@ for (const group of ORIGIN_GROUPS) remember(group, "origin");
 for (const group of GLOBAL_GROUPS) remember(group, "global");
 remember(RESPITE_EVENTS, "global");
 for (const key of RESPITE_ORIGIN) CLASS_BY_KEY.set(key, "origin");
+remember(CURIO_EVENTS, "global");
+for (const key of CURIO_ORIGIN) CLASS_BY_KEY.set(key, "origin");
 
 const KIND = {
     weapon: WEAPON_EVENTS,
@@ -107,6 +126,8 @@ export function getSpatialClass(key) {
     const resolved = resolveSpatialKey(key);
     if (RESPITE_GLOBAL.has(resolved)) return "global";
     if (RESPITE_ORIGIN.has(resolved)) return "origin";
+    if (CURIO_GLOBAL.has(resolved)) return "global";
+    if (CURIO_ORIGIN.has(resolved)) return "origin";
     if (CLASS_BY_KEY.has(resolved)) return CLASS_BY_KEY.get(resolved);
     if (/PAIN|DEATH/.test(resolved) && !/MONSTER/.test(resolved)) return "origin";
     return "global";

@@ -16,6 +16,7 @@ export {
     VOICE_EVENTS,
     PUZZLES_EVENTS,
     QOL_EVENTS,
-    DIRECTOR_EVENTS
+    DIRECTOR_EVENTS,
+    CURIO_EVENTS
 } from "./soundEvents/index.js";
 export { FEATURE_FLAGS, isFeatureFlagEnabled } from "./featureFlags.js";

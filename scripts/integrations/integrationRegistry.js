@@ -8,6 +8,7 @@ import { LuminanceIntegration } from "./LuminanceIntegration.js";
 import { QolIntegration } from "./QolIntegration.js";
 import { PuzzlesIntegration } from "./PuzzlesIntegration.js";
 import { DirectorIntegration } from "./DirectorIntegration.js";
+import { CurioIntegration } from "./CurioIntegration.js";
 
 /**
  * Visibility policies for Resonance module integrations:
@@ -218,6 +219,25 @@ export const INTEGRATION_REGISTRY = Object.freeze([
             notActiveDesc: "ionrift-resonance.config.integration.directorNotActiveDesc",
             updateTitle: "ionrift-resonance.config.integration.directorUpdateTitle",
             updateDesc: "ionrift-resonance.config.integration.directorUpdateDesc"
+        })
+    },
+    {
+        id: "curio",
+        tabId: "curio",
+        handlerProp: "curioIntegration",
+        icon: "fas fa-beer-mug-empty",
+        visibility: INTEGRATION_VISIBILITY.INCUBATING,
+        flagKey: "CURIO_INCUBATION",
+        IntegrationClass: CurioIntegration,
+        i18n: Object.freeze({
+            tab: "ionrift-resonance.config.integration.tabCurio",
+            header: "ionrift-resonance.config.integration.headerCurio",
+            desc: "ionrift-resonance.config.integration.curioDesc",
+            notActiveTitle: "ionrift-resonance.config.integration.curioNotActiveTitle",
+            notActiveHeading: "ionrift-resonance.config.integration.curioNotActiveHeading",
+            notActiveDesc: "ionrift-resonance.config.integration.curioNotActiveDesc",
+            updateTitle: "ionrift-resonance.config.integration.curioUpdateTitle",
+            updateDesc: "ionrift-resonance.config.integration.curioUpdateDesc"
         })
     }
 ]);
