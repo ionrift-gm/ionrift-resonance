@@ -558,10 +558,20 @@ export class WaterlineIntegration {
         // Ignore sub-pixel jitter
         if (distPx < Math.max(4, gridSize * 0.15) && oldPos.elevation === newPos.elevation) return;
 
-        // Ignore long teleports or non-animated jumps across the map
+        // Ignore teleports and non-animated jumps without reading v13/v14 deprecated options.teleport
+        const moveData = options?.movement?.[tokenDoc.id];
+        const isV13Plus = Number(globalThis.game?.release?.generation) >= 13;
         const isTeleport = Boolean(
-            (options && Object.prototype.hasOwnProperty.call(options, "teleport") && options.teleport === true)
-            || options?.movement?.[tokenDoc.id]?.method === "teleport"
+            moveData?.method === "teleport"
+            || moveData?.waypoints?.some?.((w) => w?.action === "teleport")
+            || options?.animate === false
+            || (
+                options
+                && typeof options === "object"
+                && !options.movement
+                && !isV13Plus
+                && Object.getOwnPropertyDescriptor(options, "teleport")?.value === true
+            )
         );
         if (isTeleport || distPx > gridSize * 10) return;
 
