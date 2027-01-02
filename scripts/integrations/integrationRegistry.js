@@ -9,6 +9,7 @@ import { QolIntegration } from "./QolIntegration.js";
 import { PuzzlesIntegration } from "./PuzzlesIntegration.js";
 import { DirectorIntegration } from "./DirectorIntegration.js";
 import { CurioIntegration } from "./CurioIntegration.js";
+import { TokenLifeIntegration } from "./TokenLifeIntegration.js";
 
 /**
  * Visibility policies for Resonance module integrations:
@@ -238,6 +239,25 @@ export const INTEGRATION_REGISTRY = Object.freeze([
             notActiveDesc: "ionrift-resonance.config.integration.curioNotActiveDesc",
             updateTitle: "ionrift-resonance.config.integration.curioUpdateTitle",
             updateDesc: "ionrift-resonance.config.integration.curioUpdateDesc"
+        })
+    },
+    {
+        id: "tokenLife",
+        tabId: "token-life",
+        handlerProp: "tokenLifeIntegration",
+        icon: "fas fa-dove",
+        visibility: INTEGRATION_VISIBILITY.INCUBATING,
+        flagKey: "TOKEN_LIFE_INCUBATION",
+        IntegrationClass: TokenLifeIntegration,
+        i18n: Object.freeze({
+            tab: "ionrift-resonance.config.integration.tabTokenLife",
+            header: "ionrift-resonance.config.integration.headerTokenLife",
+            desc: "ionrift-resonance.config.integration.tokenLifeDesc",
+            notActiveTitle: "ionrift-resonance.config.integration.tokenLifeNotActiveTitle",
+            notActiveHeading: "ionrift-resonance.config.integration.tokenLifeNotActiveHeading",
+            notActiveDesc: "ionrift-resonance.config.integration.tokenLifeNotActiveDesc",
+            updateTitle: "ionrift-resonance.config.integration.tokenLifeUpdateTitle",
+            updateDesc: "ionrift-resonance.config.integration.tokenLifeUpdateDesc"
         })
     }
 ]);

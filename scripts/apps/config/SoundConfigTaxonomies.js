@@ -810,6 +810,23 @@ export function buildIntegrationTaxonomies() {
         }
     ];
 
+    const tokenLifeTaxonomy = [
+        {
+            label: game.i18n.localize("ionrift-resonance.taxonomy.groupTokenLifeFauna.label"),
+            description: game.i18n.localize("ionrift-resonance.taxonomy.groupTokenLifeFauna.description"),
+            children: [
+                { id: "FAUNA_PIGEON_STARTLE", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaPigeonStartle.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaPigeonStartle.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaPigeonStartle.description") },
+                { id: "FAUNA_PIGEON_IDLE", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaPigeonIdle.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaPigeonIdle.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaPigeonIdle.description") },
+                { id: "FAUNA_RAT_SCATTER", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaRatScatter.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaRatScatter.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaRatScatter.description") },
+                { id: "FAUNA_SPIDER_SKITTER", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaSpiderSkitter.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaSpiderSkitter.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaSpiderSkitter.description") },
+                { id: "FAUNA_CRAB_SCUTTLE", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaCrabScuttle.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaCrabScuttle.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaCrabScuttle.description") },
+                { id: "FAUNA_SEAGULL_CALL", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaSeagullCall.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaSeagullCall.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaSeagullCall.description") },
+                { id: "FAUNA_SEAGULL_IDLE", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaSeagullIdle.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaSeagullIdle.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaSeagullIdle.description") },
+                { id: "FAUNA_BAT_STARTLE", label: game.i18n.localize("ionrift-resonance.taxonomy.faunaBatStartle.label"), cardLabel: game.i18n.localize("ionrift-resonance.taxonomy.faunaBatStartle.cardLabel"), description: game.i18n.localize("ionrift-resonance.taxonomy.faunaBatStartle.description") }
+            ]
+        }
+    ];
+
     const { integrations, visibleEntries } = evaluateIntegrations();
 
     return {
@@ -824,6 +841,7 @@ export function buildIntegrationTaxonomies() {
         puzzlesTaxonomy,
         directorTaxonomy,
         curioTaxonomy,
+        tokenLifeTaxonomy,
         taxonomiesById: {
             quizNight: quizNightTaxonomy,
             respite: respiteTaxonomy,
@@ -834,7 +852,8 @@ export function buildIntegrationTaxonomies() {
             qol: qolTaxonomy,
             puzzles: puzzlesTaxonomy,
             director: directorTaxonomy,
-            curio: curioTaxonomy
+            curio: curioTaxonomy,
+            tokenLife: tokenLifeTaxonomy
         },
         integrations,
         visibleEntries

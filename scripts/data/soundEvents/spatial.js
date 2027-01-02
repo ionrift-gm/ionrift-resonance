@@ -18,6 +18,7 @@ import { PUZZLES_EVENTS } from "./puzzles.js";
 import { QOL_EVENTS } from "./qol.js";
 import { DIRECTOR_EVENTS } from "./director.js";
 import { CURIO_EVENTS } from "./curio.js";
+import { TOKEN_LIFE_EVENTS } from "./tokenLife.js";
 
 const RESPITE_ORIGIN = new Set(["RESPITE_FIRE_LIT", "RESPITE_CAMPFIRE"]);
 const RESPITE_GLOBAL = new Set(["RESPITE_SLEEP_STARTED", "RESPITE_RESOLUTION"]);
@@ -49,7 +50,8 @@ const ORIGIN_GROUPS = [
     LUMINANCE_EVENTS,
     WATERLINE_EVENTS,
     PUZZLES_EVENTS,
-    DIRECTOR_EVENTS
+    DIRECTOR_EVENTS,
+    TOKEN_LIFE_EVENTS
 ];
 
 const GLOBAL_GROUPS = [
@@ -84,6 +86,7 @@ const KIND = {
     spell: SPELL_EVENTS,
     spellVocal: SPELL_VOCAL_EVENTS,
     monster: MONSTER_EVENTS,
+    fauna: TOKEN_LIFE_EVENTS,
     sfx: SFX_EVENTS
 };
 
@@ -143,7 +146,7 @@ export function getSpatialCategory(key) {
     const resolved = resolveSpatialKey(key);
     if (RESPITE_ORIGIN.has(resolved)) return "campfire";
     if (inGroup(resolved, KIND.spell) || inGroup(resolved, KIND.spellVocal)) return "spells";
-    if (inGroup(resolved, KIND.monster) || /MONSTER/.test(resolved)) return "creatures";
+    if (inGroup(resolved, KIND.monster) || inGroup(resolved, KIND.fauna) || /MONSTER/.test(resolved)) return "creatures";
     if (/PAIN|DEATH/.test(resolved)) return "vocals";
     if (inGroup(resolved, KIND.weapon) || inGroup(resolved, KIND.combat)) return "weapons";
     return null;
@@ -159,7 +162,7 @@ export function getOriginRole(key) {
     if (RESPITE_ORIGIN.has(resolved)) return "campfire";
     if (inGroup(resolved, KIND.spellVocal)) return "caster";
     if (inGroup(resolved, KIND.spell)) return "target";
-    if (inGroup(resolved, KIND.monster) || /MONSTER/.test(resolved)) return "creature";
+    if (inGroup(resolved, KIND.monster) || inGroup(resolved, KIND.fauna) || /MONSTER/.test(resolved)) return "creature";
     if (inGroup(resolved, KIND.sfx)) return "caller";
     if (/PAIN|DEATH/.test(resolved)) return "damaged";
     if (inGroup(resolved, KIND.weapon)) return "attacker";
